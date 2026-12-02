@@ -4,9 +4,11 @@ import {
   cancelJoinRequest,
   fetchAllMyCircles,
   fetchCircleDetail,
+  fetchCircleJoinRequests,
   fetchCircles,
   fetchHasCircles,
   joinCircle,
+  parseCircleJoinRequestPage,
 } from '../circles';
 
 function createMockResponse(body: unknown, status = 200): Response {
@@ -874,5 +876,134 @@ describe('fetchAllMyCircles', () => {
       { signal: controller.signal },
       { signal: controller.signal },
     ]);
+  });
+});
+
+describe('has_location', () => {
+  function detailWith(overrides: Record<string, unknown>) {
+    return createMockResponse({
+      circle: createCircleSummary({
+        can_view_members: true,
+        is_last_member: false,
+        pending_join_request: null,
+        members: [],
+        members_total: 0,
+        members_page: 1,
+        members_pages: 0,
+        ...overrides,
+      }),
+    });
+  }
+
+  test.each([
+    [true, true],
+    [false, false],
+  ])('parses has_location %p', async (value, expected) => {
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(detailWith({ has_location: value }));
+
+    const { circle } = await fetchCircleDetail(fetchImpl, CIRCLE_ID);
+
+    expect(circle.has_location).toBe(expected);
+  });
+
+  test('treats a missing has_location as null', async () => {
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(detailWith({}));
+
+    const { circle } = await fetchCircleDetail(fetchImpl, CIRCLE_ID);
+
+    expect(circle.has_location).toBeNull();
+  });
+});
+
+describe('fetchCircleJoinRequests', () => {
+  const joinRequest = {
+    id: 'd3333333-3333-4333-8333-333333333333',
+    message: 'I live on Oak Street.',
+    status: 'pending',
+    created_at: '2026-02-02T09:00:00+00:00',
+    user: member,
+  };
+
+  function joinRequestPage(page: number, overrides?: Record<string, unknown>) {
+    return createMockResponse({
+      join_requests: [joinRequest],
+      pagination: { ...circlesPagination, page, pages: 2, ...overrides },
+    });
+  }
+
+  test('requests the first page without a query string', async () => {
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+    const controller = new AbortController();
+
+    fetchImpl.mockResolvedValueOnce(joinRequestPage(1));
+
+    const result = await fetchCircleJoinRequests(fetchImpl, CIRCLE_ID, {
+      page: 1,
+      signal: controller.signal,
+    });
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      `/circles/${CIRCLE_ID}/join-requests`,
+      { signal: controller.signal },
+    );
+    expect(result.join_requests).toEqual([joinRequest]);
+    expect(result.pagination.page).toBe(1);
+  });
+
+  test('requests later pages by query string', async () => {
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(joinRequestPage(2));
+
+    await fetchCircleJoinRequests(fetchImpl, CIRCLE_ID, { page: 2 });
+
+    expect(getRequestPath(fetchImpl)).toBe(
+      `/circles/${CIRCLE_ID}/join-requests?page=2`,
+    );
+  });
+
+  test('parses a null message', () => {
+    expect(
+      parseCircleJoinRequestPage({
+        join_requests: [{ ...joinRequest, message: null }],
+        pagination: circlesPagination,
+      }).join_requests[0].message,
+    ).toBeNull();
+  });
+
+  test('rejects a request without a user', () => {
+    expect(() =>
+      parseCircleJoinRequestPage({
+        join_requests: [{ ...joinRequest, user: undefined }],
+        pagination: circlesPagination,
+      }),
+    ).toThrow();
+  });
+
+  test('rejects a payload without join_requests', () => {
+    expect(() =>
+      parseCircleJoinRequestPage({ pagination: circlesPagination }),
+    ).toThrow('Invalid join requests payload.');
+  });
+
+  test('propagates a 403 as an ApiError', async () => {
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(
+      createMockResponse(
+        { error: { code: 'FORBIDDEN', message: 'Admins only.' } },
+        403,
+      ),
+    );
+
+    const error: unknown = await fetchCircleJoinRequests(fetchImpl, CIRCLE_ID, {
+      page: 1,
+    }).catch((caught: unknown) => caught);
+
+    expect(isApiError(error) && error.status).toBe(403);
   });
 });

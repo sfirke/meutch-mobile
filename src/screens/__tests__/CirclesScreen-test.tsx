@@ -222,10 +222,29 @@ describe('<CirclesScreen />', () => {
 
     expect(await screen.findByText('No circles to show')).toBeTruthy();
     expect(
-      screen.getByText(
-        'Ask a friend for an invitation, or create one on meutch.com.',
-      ),
+      screen.getByText('Ask a friend for an invitation, or start your own.'),
     ).toBeTruthy();
+    expect(screen.queryByTestId('create-circle')).toBeNull();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Create a circle' }));
+
+    expect(mockPush).toHaveBeenCalledWith('/circle/new');
+  });
+
+  test('offers Create a circle on My circles only', async () => {
+    routeCircles(() => jsonResponse(buildCirclesPage([oakStreet])));
+
+    renderCircles();
+
+    expect(await screen.findByText('Oak Street Tool Library')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('create-circle'));
+    expect(mockPush).toHaveBeenCalledWith('/circle/new');
+
+    pressSegment('Discover');
+
+    await waitFor(() =>
+      expect(screen.queryByTestId('create-circle')).toBeNull(),
+    );
   });
 
   test('shows the no-matches state for a search, and Clear search restores the list', async () => {

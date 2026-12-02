@@ -1,4 +1,9 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import {
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Linking } from 'react-native';
 
@@ -17,12 +22,23 @@ jest.mock('../../session/SessionProvider', () => ({
   useSession: jest.fn(),
 }));
 
+const mockRouter = {
+  push: jest.fn(),
+  back: jest.fn(),
+  canGoBack: jest.fn(() => true),
+  replace: jest.fn(),
+};
+
 jest.mock('expo-router', () => ({
-  Stack: { Screen: jest.fn(() => null) },
+  // Renders the header button so admin tests can press it.
+  Stack: {
+    Screen: jest.fn(
+      ({ options }: { options?: { headerRight?: () => React.ReactNode } }) =>
+        options?.headerRight?.() ?? null,
+    ),
+  },
   useLocalSearchParams: jest.fn(),
-  // MemberRow now wraps members in MemberPressable, which calls useRouter
-  // unconditionally even when the profile link isn't rendered.
-  useRouter: jest.fn(() => ({ push: jest.fn() })),
+  useRouter: () => mockRouter,
 }));
 
 jest.mock('@expo/vector-icons/FontAwesome6', () => MockFontAwesome6);
@@ -325,22 +341,24 @@ describe('<CircleDetailScreen />', () => {
 });
 
 describe('<CircleDetailScreen /> membership states', () => {
-  test('tells an admin where the admin tools live', async () => {
+  test('offers an admin the leave button', async () => {
     renderCircle({ is_member: true, is_admin: true });
 
     expect(await screen.findByText("You're an admin")).toBeTruthy();
-    expect(
-      screen.getByText('Manage members and requests on meutch.com.'),
-    ).toBeTruthy();
-    expect(screen.queryByTestId('membership-action')).toBeNull();
+    expect(screen.getByTestId('membership-action')).toHaveTextContent(
+      'Leave circle',
+    );
+    expect(screen.queryByText(/meutch\.com/)).toBeNull();
   });
 
-  test('tells a member where to leave', async () => {
+  test('offers a member the leave button', async () => {
     renderCircle({ is_member: true });
 
     expect(await screen.findByText("You're a member")).toBeTruthy();
-    expect(screen.getByText('Leave this circle on meutch.com.')).toBeTruthy();
-    expect(screen.queryByTestId('membership-action')).toBeNull();
+    expect(screen.getByTestId('membership-action')).toHaveTextContent(
+      'Leave circle',
+    );
+    expect(screen.queryByText(/meutch\.com/)).toBeNull();
   });
 
   test('offers to cancel a pending request', async () => {
@@ -663,5 +681,407 @@ describe('<CircleDetailScreen /> description links', () => {
     );
 
     expect(openURL).toHaveBeenCalledWith('https://example.org/path');
+  });
+});
+
+describe('<CircleDetailScreen /> admin header', () => {
+  test('shows an admin the edit button', async () => {
+    renderCircle({ is_member: true, is_admin: true });
+
+    fireEvent.press(await screen.findByTestId('edit-circle'));
+
+    expect(mockRouter.push).toHaveBeenCalledWith(`/circle/${CIRCLE_ID}/edit`);
+  });
+
+  test('hides the edit button from a member', async () => {
+    renderCircle({ is_member: true });
+
+    expect(await screen.findByText("You're a member")).toBeTruthy();
+    expect(screen.queryByTestId('edit-circle')).toBeNull();
+  });
+});
+
+describe('<CircleDetailScreen /> leaving', () => {
+  const LEAVE_PATH = `${DETAIL_PATH}/leave`;
+
+  async function openLeave() {
+    fireEvent.press(await screen.findByTestId('membership-action'));
+
+    return screen.findByTestId('confirm-dialog');
+  }
+
+  test.each([
+    [
+      'a member',
+      { is_member: true },
+      'Leave this circle?',
+      "You'll stop seeing items shared only with this circle.",
+      'Leave',
+    ],
+    [
+      'an admin',
+      { is_member: true, is_admin: true },
+      'Leave this circle?',
+      'the longest-standing member becomes one',
+      'Leave',
+    ],
+    [
+      'the last member',
+      { is_member: true, is_admin: true, is_last_member: true },
+      'Leave and delete this circle?',
+      'leaving deletes the circle',
+      'Leave and delete',
+    ],
+  ])(
+    'explains leaving to %s',
+    async (_label, overrides, title, message, confirm) => {
+      const { apiFetch } = renderCircle(overrides);
+      const dialog = await openLeave();
+
+      expect(dialog).toHaveTextContent(title, { exact: false });
+      expect(dialog).toHaveTextContent(message, { exact: false });
+      expect(screen.getByTestId('confirm-dialog-confirm')).toHaveTextContent(
+        confirm,
+      );
+      expect(writeCalls(apiFetch)).toHaveLength(0);
+    },
+  );
+
+  test('leaves and goes back', async () => {
+    const { apiFetch } = renderCircle(
+      { is_member: true },
+      { [LEAVE_PATH]: () => jsonResponse({ circle_deleted: false }) },
+    );
+
+    await openLeave();
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(mockRouter.replace).not.toHaveBeenCalled();
+    expect(writeCalls(apiFetch)).toEqual([[LEAVE_PATH, { method: 'POST' }]]);
+  });
+
+  test('replaces with the circles list when there is nothing to go back to', async () => {
+    mockRouter.canGoBack.mockReturnValueOnce(false);
+    renderCircle(
+      { is_member: true, is_last_member: true },
+      { [LEAVE_PATH]: () => jsonResponse({ circle_deleted: true }) },
+    );
+
+    await openLeave();
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith('/circles'),
+    );
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  });
+
+  test('shows a server error in the dialog and stays', async () => {
+    renderCircle(
+      { is_member: true },
+      {
+        [LEAVE_PATH]: () =>
+          apiError('FORBIDDEN', 'You cannot leave this circle.', 403),
+      },
+    );
+
+    await openLeave();
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+
+    expect(await screen.findByTestId('confirm-dialog-error')).toHaveTextContent(
+      'You cannot leave this circle.',
+    );
+    expect(mockRouter.back).not.toHaveBeenCalled();
+  });
+});
+
+describe('<CircleDetailScreen /> join requests', () => {
+  const REQUESTS_PATH = `${DETAIL_PATH}/join-requests`;
+  const REQUEST_ID = 'd1111111-1111-4111-8111-111111111111';
+  const OTHER_REQUEST_ID = 'd2222222-2222-4222-8222-222222222222';
+
+  function requestsPage() {
+    return {
+      join_requests: [
+        {
+          id: REQUEST_ID,
+          message: 'I live on Oak Street.',
+          status: 'pending',
+          created_at: '2026-03-01T09:00:00+00:00',
+          user: { ...buildMember(1).user, profile_viewable: false },
+        },
+        {
+          id: OTHER_REQUEST_ID,
+          message: null,
+          status: 'pending',
+          created_at: '2026-03-02T09:00:00+00:00',
+          user: { ...buildMember(2).user, profile_viewable: false },
+        },
+      ],
+      pagination: {
+        page: 1,
+        per_page: 20,
+        total: 2,
+        pages: 1,
+        has_next: false,
+        has_prev: false,
+      },
+    };
+  }
+
+  const adminWithRequests = {
+    is_member: true,
+    is_admin: true,
+    circle_type: 'closed',
+    pending_join_request_count: 2,
+  };
+
+  function requestCalls(apiFetch: ApiMock) {
+    return apiFetch.mock.calls.filter(([path]) => path === REQUESTS_PATH);
+  }
+
+  test('lists requesters and their messages', async () => {
+    renderCircle(adminWithRequests, {
+      [REQUESTS_PATH]: () => jsonResponse(requestsPage()),
+    });
+
+    expect(await screen.findByText('Fake Member1')).toBeTruthy();
+    expect(screen.getByText('Join requests (2)')).toBeTruthy();
+    expect(screen.getByText('I live on Oak Street.')).toBeTruthy();
+    expect(screen.getByText('Fake Member2')).toBeTruthy();
+  });
+
+  test('does not load requests when there are none', async () => {
+    const { apiFetch } = renderCircle({ is_member: true, is_admin: true });
+
+    expect(await screen.findByText("You're an admin")).toBeTruthy();
+    expect(screen.queryByTestId('join-requests-section')).toBeNull();
+    expect(requestCalls(apiFetch)).toHaveLength(0);
+  });
+
+  test.each(['approve', 'reject'] as const)(
+    '%s posts the decision and refetches',
+    async (decision) => {
+      const decisionPath = `${REQUESTS_PATH}/${REQUEST_ID}/${decision}`;
+      const { apiFetch } = renderCircle(adminWithRequests, {
+        [REQUESTS_PATH]: () => jsonResponse(requestsPage()),
+        [decisionPath]: () =>
+          jsonResponse({ join_request: { id: REQUEST_ID, status: 'done' } }),
+      });
+
+      await screen.findByText('Fake Member1');
+      const row = screen.getByTestId(`join-request-${REQUEST_ID}`);
+
+      fireEvent.press(
+        within(row).getByRole('button', {
+          name: decision === 'approve' ? 'Approve' : 'Reject',
+        }),
+      );
+
+      await waitFor(() => expect(requestCalls(apiFetch)).toHaveLength(2));
+      expect(writeCalls(apiFetch)).toEqual([
+        [decisionPath, { method: 'POST' }],
+      ]);
+      expect(
+        apiFetch.mock.calls.filter(([path]) => path === DETAIL_PATH),
+      ).toHaveLength(2);
+    },
+  );
+
+  test('shows a failed decision on its row only', async () => {
+    renderCircle(adminWithRequests, {
+      [REQUESTS_PATH]: () => jsonResponse(requestsPage()),
+      [`${REQUESTS_PATH}/${REQUEST_ID}/approve`]: () =>
+        apiError('FORBIDDEN', 'This request was already handled.', 403),
+    });
+
+    await screen.findByText('Fake Member1');
+    fireEvent.press(
+      within(screen.getByTestId(`join-request-${REQUEST_ID}`)).getByRole(
+        'button',
+        { name: 'Approve' },
+      ),
+    );
+
+    expect(
+      await within(
+        screen.getByTestId(`join-request-${REQUEST_ID}`),
+      ).findByTestId('join-request-error'),
+    ).toHaveTextContent('This request was already handled.');
+    expect(
+      within(
+        screen.getByTestId(`join-request-${OTHER_REQUEST_ID}`),
+      ).queryByTestId('join-request-error'),
+    ).toBeNull();
+  });
+});
+
+describe('<CircleDetailScreen /> member actions', () => {
+  const plainMember = buildMember(1);
+  const otherAdmin = buildMember(2, true);
+  const members = [adaMember, plainMember, otherAdmin];
+
+  function renderAsAda(
+    overrides: CirclePayload = {},
+    writes: Record<string, () => Response | Promise<Response>> = {},
+  ) {
+    const apiFetch = buildApi(
+      buildCircle({
+        is_member: true,
+        is_admin: true,
+        members,
+        members_total: members.length,
+        ...overrides,
+      }),
+      writes,
+    );
+
+    mockSession({
+      authenticatedApiFetch: apiFetch as unknown as ApiFetch,
+      user: {
+        id: adaMember.user.id,
+        email: 'ada@example.com',
+        email_confirmed: true,
+        first_name: 'Ada',
+        last_name: 'Example',
+        full_name: 'Ada Example',
+        profile_image_url: null,
+      },
+    });
+    setParams(CIRCLE_ID);
+    renderWithProviders(<CircleDetailScreen />);
+
+    return apiFetch;
+  }
+
+  test('offers actions on other rows only', async () => {
+    renderAsAda();
+
+    expect(
+      await screen.findByTestId(`member-actions-${plainMember.user.id}`),
+    ).toBeTruthy();
+    expect(
+      screen.getByTestId(`member-actions-${otherAdmin.user.id}`),
+    ).toBeTruthy();
+    expect(
+      screen.queryByTestId(`member-actions-${adaMember.user.id}`),
+    ).toBeNull();
+  });
+
+  test('offers no actions to a non-admin', async () => {
+    renderAsAda({ is_admin: false });
+
+    expect(await screen.findByText('Fake Member1')).toBeTruthy();
+    expect(screen.queryByLabelText(/^Manage /)).toBeNull();
+  });
+
+  test('offers Make admin to a plain member and confirms it', async () => {
+    const adminPath = `${DETAIL_PATH}/admins/${plainMember.user.id}`;
+    const apiFetch = renderAsAda(
+      {},
+      { [adminPath]: () => jsonResponse({ user_id: plainMember.user.id }) },
+    );
+
+    fireEvent.press(
+      await screen.findByTestId(`member-actions-${plainMember.user.id}`),
+    );
+
+    const sheet = screen.getByTestId('option-sheet');
+
+    expect(within(sheet).getByText('Make admin')).toBeTruthy();
+    expect(within(sheet).getByText('Remove from circle')).toBeTruthy();
+    expect(within(sheet).queryByText('Remove admin')).toBeNull();
+
+    fireEvent.press(screen.getByTestId('option-make-admin'));
+    expect(await screen.findByTestId('confirm-dialog')).toHaveTextContent(
+      'Make Fake Member1 an admin?',
+      { exact: false },
+    );
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() =>
+      expect(writeCalls(apiFetch)).toEqual([[adminPath, { method: 'POST' }]]),
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId('confirm-dialog')).toBeNull(),
+    );
+  });
+
+  test('offers Remove admin to an admin', async () => {
+    const adminPath = `${DETAIL_PATH}/admins/${otherAdmin.user.id}`;
+    const apiFetch = renderAsAda(
+      {},
+      { [adminPath]: () => jsonResponse({ user_id: otherAdmin.user.id }) },
+    );
+
+    fireEvent.press(
+      await screen.findByTestId(`member-actions-${otherAdmin.user.id}`),
+    );
+    expect(screen.queryByTestId('option-make-admin')).toBeNull();
+    fireEvent.press(screen.getByTestId('option-remove-admin'));
+    fireEvent.press(await screen.findByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() =>
+      expect(writeCalls(apiFetch)).toEqual([[adminPath, { method: 'DELETE' }]]),
+    );
+  });
+
+  test('removes a member, and shows a failure in the dialog', async () => {
+    const memberPath = `${DETAIL_PATH}/members/${plainMember.user.id}`;
+    const apiFetch = renderAsAda(
+      {},
+      {
+        [memberPath]: () =>
+          apiError('FORBIDDEN', 'You cannot remove this member.', 403),
+      },
+    );
+
+    fireEvent.press(
+      await screen.findByTestId(`member-actions-${plainMember.user.id}`),
+    );
+    fireEvent.press(screen.getByTestId('option-remove'));
+    expect(await screen.findByTestId('confirm-dialog')).toHaveTextContent(
+      'Remove Fake Member1 from the circle?',
+      { exact: false },
+    );
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+
+    expect(await screen.findByTestId('confirm-dialog-error')).toHaveTextContent(
+      'You cannot remove this member.',
+    );
+    expect(writeCalls(apiFetch)).toEqual([[memberPath, { method: 'DELETE' }]]);
+  });
+});
+
+describe('<CircleDetailScreen /> notices', () => {
+  test('explains a failed address after creating', async () => {
+    jest
+      .mocked(useLocalSearchParams)
+      .mockReturnValue({ id: CIRCLE_ID, notice: 'geocoding-failed' });
+    mockSession({
+      authenticatedApiFetch: buildApi(
+        buildCircle({ is_member: true, is_admin: true }),
+      ) as unknown as ApiFetch,
+    });
+    renderWithProviders(<CircleDetailScreen />);
+
+    expect(await screen.findByTestId('circle-notice')).toHaveTextContent(
+      "couldn't find that address",
+      { exact: false },
+    );
+  });
+
+  test('ignores an unknown notice', async () => {
+    jest
+      .mocked(useLocalSearchParams)
+      .mockReturnValue({ id: CIRCLE_ID, notice: 'something-else' });
+    mockSession({
+      authenticatedApiFetch: buildApi(buildCircle()) as unknown as ApiFetch,
+    });
+    renderWithProviders(<CircleDetailScreen />);
+
+    expect(await screen.findByText('Oak Street Tool Library')).toBeTruthy();
+    expect(screen.queryByTestId('circle-notice')).toBeNull();
   });
 });

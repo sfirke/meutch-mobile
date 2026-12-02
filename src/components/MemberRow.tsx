@@ -1,4 +1,4 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import type { CircleMember } from '../lib/circles';
 import { formatMonthYear } from '../lib/dates';
@@ -9,6 +9,8 @@ import { MemberPressable } from './MemberPressable';
 
 export type MemberRowProps = {
   member: CircleMember;
+  /** Admin tools for this member; omitted, the row has no actions button. */
+  onOpenActions?: () => void;
 };
 
 function buildAccessibilityLabel(
@@ -28,7 +30,7 @@ function buildAccessibilityLabel(
   return parts.join(', ');
 }
 
-export function MemberRow({ member }: MemberRowProps) {
+export function MemberRow({ member, onOpenActions }: MemberRowProps) {
   const joined = formatMonthYear(member.joined_at);
   const viewable = member.user.profile_viewable;
 
@@ -64,6 +66,19 @@ export function MemberRow({ member }: MemberRowProps) {
           {joined ? <Text style={styles.joined}>Joined {joined}</Text> : null}
         </View>
       </MemberPressable>
+
+      {onOpenActions ? (
+        <Pressable
+          accessibilityLabel={`Manage ${member.user.full_name}`}
+          accessibilityRole="button"
+          hitSlop={spacing[8]}
+          onPress={onOpenActions}
+          style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+          testID={`member-actions-${member.user.id}`}
+        >
+          <Icon color={colors.secondary} name="more" size={16} />
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -97,6 +112,9 @@ const styles = StyleSheet.create({
     color: colors.secondary,
     ...typography.itemMeta,
   },
+  more: {
+    padding: spacing[8],
+  },
   name: {
     color: colors.text,
     ...typography.itemName,
@@ -106,6 +124,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: spacing[8],
+  },
+  pressed: {
+    opacity: 0.6,
   },
   row: {
     alignItems: 'center',

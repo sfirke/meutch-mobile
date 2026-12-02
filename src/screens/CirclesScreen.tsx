@@ -27,7 +27,6 @@ import type {
   CircleSummary,
 } from '../lib/circles';
 import { circleKeys } from '../lib/queryKeys';
-import { webOnlyNote } from '../lib/webOnly';
 import { useCirclesQuery } from '../query/useCirclesQuery';
 import { useProfileQuery } from '../query/useProfileQuery';
 import { colors, spacing, typography } from '../theme';
@@ -138,6 +137,10 @@ export function CirclesScreen({
     setRadius(toRadius(option));
   }, []);
 
+  const handleCreate = useCallback(() => {
+    router.push('/circle/new');
+  }, [router]);
+
   const handleDiscover = useCallback(() => {
     setMembership('discoverable');
   }, []);
@@ -232,13 +235,16 @@ export function CirclesScreen({
 
     return (
       <EmptyState
-        message={webOnlyNote('Ask a friend for an invitation, or create one')}
+        actionLabel="Create a circle"
+        message="Ask a friend for an invitation, or start your own."
+        onAction={handleCreate}
         title="No circles to show"
       />
     );
   }, [
     handleClearRadius,
     handleClearSearch,
+    handleCreate,
     handleDiscover,
     membership,
     radius,
@@ -260,6 +266,22 @@ export function CirclesScreen({
           value={membership}
         />
       </View>
+
+      {membership === 'mine' ? (
+        <Pressable
+          accessibilityRole="button"
+          hitSlop={spacing[8]}
+          onPress={handleCreate}
+          style={({ pressed }) => [
+            styles.createButton,
+            pressed && styles.pressed,
+          ]}
+          testID="create-circle"
+        >
+          <Icon color={colors.primaryDark} name="plus" size={14} />
+          <Text style={styles.createText}>Create a circle</Text>
+        </Pressable>
+      ) : null}
 
       {membership === 'discoverable' ? (
         <>
@@ -366,10 +388,25 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
     flex: 1,
   },
+  createButton: {
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    gap: spacing[8],
+    paddingHorizontal: spacing[16],
+    paddingVertical: spacing[8],
+  },
+  createText: {
+    color: colors.primaryDark,
+    ...typography.buttonSmall,
+  },
   listContent: {
     gap: spacing[12],
     paddingBottom: spacing[24],
     paddingHorizontal: spacing[16],
+  },
+  pressed: {
+    opacity: 0.6,
   },
   radiusButton: {
     alignItems: 'center',

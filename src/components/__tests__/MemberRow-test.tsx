@@ -139,4 +139,23 @@ describe('<MemberRow />', () => {
     expect(screen.queryByRole('link')).toBeNull();
     expect(mockedPush).not.toHaveBeenCalled();
   });
+
+  test('has no actions button without onOpenActions', () => {
+    render(<MemberRow member={buildMember()} />);
+
+    expect(screen.queryByLabelText('Manage Ada Example')).toBeNull();
+  });
+
+  test('opens the actions from its button', () => {
+    const onOpenActions = jest.fn();
+
+    render(<MemberRow member={buildMember()} onOpenActions={onOpenActions} />);
+    fireEvent.press(screen.getByRole('button', { name: 'Manage Ada Example' }));
+
+    expect(onOpenActions).toHaveBeenCalledTimes(1);
+    expect(mockedPush).not.toHaveBeenCalled();
+    expect(
+      screen.getByTestId('member-actions-a1111111-1111-4111-8111-111111111111'),
+    ).toBeTruthy();
+  });
 });

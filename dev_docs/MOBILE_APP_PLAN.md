@@ -41,7 +41,7 @@ Backend additions the mobile roadmap still needs, each noted on the PR that depe
 
 | Addition | Needed by |
 | --- | --- |
-| list a circle's pending join requests | PR 12 |
+| list a circle's pending join requests ([meutch#637](https://github.com/sfirke/meutch/pull/637)) | PR 12 |
 | loan extension requests (borrower asks, owner approves or denies); built on the web, needs API routes and schema fields | PR 14b |
 | circle recommendations and secret-circle lookup by ID | PR 17 |
 | an email confirmation endpoint, or a decision to open the web page | PR 17 |
@@ -93,7 +93,7 @@ Status: PRs 1 through 5.6, 7, 8, 9, 10, 11, and 13 are merged. Later PR order is
 - make the feed actor, item "Shared by", thread partner in the thread header, circle `MemberRow`, and request "Requested by" tappable when the payload marks them viewable; inbox rows and request-conversation rows stay whole-row taps to the thread
 - loading, not-found, and error states
 
-Circle join requesters are not listed anywhere in the app yet, so they are out of scope here; see PR 12.
+Circle join requesters are listed for admins since PR 12.
 
 Verification: tapping a member's name or avatar on the feed, item detail, a thread header, or circle detail opens their profile, and members the viewer cannot see are not tappable.
 
@@ -213,11 +213,19 @@ Needs a human: the camera and library avatar flow on a device, an iPhone HEIC ph
 
 ### PR 12: Circle Membership And Admin
 
-- leave a circle
-- create and edit a circle, with image and location
-- admin: approve or reject join requests, remove a member, add or remove an admin
-- backend: an endpoint that lists a circle's pending join requests; circle detail returns only a count today
-- list a circle's pending join requests with `profile_viewable`
+Branch `pr12-circles`. Needs backend [meutch#637](https://github.com/sfirke/meutch/pull/637) for the join request list and `has_location`; without it the admin's join request section shows an error and the edit form omits the saved-location line.
+
+- backend: `GET /circles/<id>/join-requests` (admins only, pending, oldest first, paged, requester with `profile_viewable`); `has_location` on circle detail; leaving as the last member no longer 500s when the circle has join request history
+- leave a circle from circle detail, behind a confirmation whose copy covers the last member (the circle is deleted) and the only admin (the longest-standing member is promoted); the screen closes afterwards
+- create (`/circle/new`, from "Create a circle" on My circles and the empty Discover state) and edit (`/circle/<id>/edit`, a header pen for admins): photo (camera or library, as profile photos), name, description, who can join (closed and secret disabled for a regional circle), and location (skip or keep, current device location, or an address geocoded once); a create whose address can't be found opens the circle with a notice, an edit stays on the form with one
+- admin: join requests with Approve and Reject above the member list; a "…" on each other member opens Make admin or Remove admin and Remove from circle, each confirmed, with the server's message in the dialog
+- shared: `usePhotoChoice` (the source sheet and permission notice, now also behind `ProfilePhotoPicker`), `src/lib/circleWrites.ts`, a `more` icon
+
+Not included: entering coordinates by hand, regional circle settings (web-only), and removing a circle's location (the API has no way to).
+
+Verification: `npm run verify` (160 suites, 1704 tests). Against a local backend on meutch#637: create with coordinates 201 with `has_location: true`; a duplicate name 409; two join requests listed oldest first with `profile_viewable: true`, the list 403 for a member; approve and reject 200, approving again 400; make and remove admin 200; a multipart edit with a JPEG stored the photo and `delete_image` removed it; an unfindable address 200 with `geocoding_failed: true` and the old location kept; a missing address field 422 per field; a member's edit and removal 403; removing a member 200; the last member's leave 200 and the circle then 404. Headless web screenshots of circle detail as an admin (join requests, member actions, the leave dialog), the edit form with the address fields, the create form, and My circles with "Create a circle".
+
+Needs a human: the camera, library, and device-location flows on a device.
 
 ### PR 13: Item Posting And Editing
 

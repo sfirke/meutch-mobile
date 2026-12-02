@@ -1,10 +1,9 @@
 import type { CircleDetail } from './circles';
-import { webOnlyNote } from './webOnly';
 
 export type MembershipStatus =
   'admin' | 'member' | 'pending' | 'can_join' | 'can_request' | 'none';
 
-export type MembershipAction = 'join' | 'request' | 'cancel';
+export type MembershipAction = 'join' | 'request' | 'cancel' | 'leave';
 
 export type Membership = {
   status: MembershipStatus;
@@ -14,22 +13,15 @@ export type Membership = {
   actionLabel: string | null;
 };
 
-const ADMIN_NOTE = webOnlyNote('Manage members and requests');
-const MEMBER_NOTE = webOnlyNote('Leave this circle');
-
-/**
- * Which membership state the detail screen shows, and which write it offers.
- * Leaving and the admin tools stay on the website, so those states carry a
- * note instead of a button.
- */
+/** Which membership state the detail screen shows, and which write it offers. */
 export function describeMembership(circle: CircleDetail): Membership {
   if (circle.is_member && circle.is_admin) {
     return {
       status: 'admin',
       label: "You're an admin",
-      note: ADMIN_NOTE,
-      action: null,
-      actionLabel: null,
+      note: null,
+      action: 'leave',
+      actionLabel: 'Leave circle',
     };
   }
 
@@ -37,9 +29,9 @@ export function describeMembership(circle: CircleDetail): Membership {
     return {
       status: 'member',
       label: "You're a member",
-      note: MEMBER_NOTE,
-      action: null,
-      actionLabel: null,
+      note: null,
+      action: 'leave',
+      actionLabel: 'Leave circle',
     };
   }
 

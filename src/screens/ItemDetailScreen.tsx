@@ -12,6 +12,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { Avatar } from '../components/Avatar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState } from '../components/ErrorState';
+import { GiveawayOwnerActions } from '../components/GiveawayOwnerActions';
 import { Icon, type IconName } from '../components/Icon';
 import { ImageCarousel } from '../components/ImageCarousel';
 import {
@@ -27,8 +28,10 @@ import { formatCalendarDate } from '../lib/dates';
 import { describeError, type ErrorCopyOverrides } from '../lib/errorCopy';
 import type { ItemDetail, ItemViewerState } from '../lib/items';
 import { DELETED_USER_NAME } from '../lib/parse';
+import { itemKeys } from '../lib/queryKeys';
 import { useDeleteItemMutation } from '../query/useDeleteItemMutation';
 import { isItemId, useItemDetailQuery } from '../query/useItemDetailQuery';
+import { useRefreshOnFocus } from '../query/useRefreshOnFocus';
 import { useSession } from '../session/SessionProvider';
 import { colors, radii, spacing, typography } from '../theme';
 
@@ -149,17 +152,6 @@ function buildStatusBanner(
   };
 }
 
-/** Owner-only: the API nulls `interested_count` for everyone else. */
-function describeInterest(count: number): string {
-  if (count === 0) {
-    return 'No one has expressed interest yet.';
-  }
-
-  return count === 1
-    ? '1 member has expressed interest.'
-    : `${count} members have expressed interest.`;
-}
-
 /**
  * Mirrors which primary action the web page offers. Messaging the owner is
  * rendered separately; expressing interest on a giveaway happens through it.
@@ -170,13 +162,7 @@ function describeAffordance(
   isRecipient: boolean,
 ): Affordance {
   if (viewer.is_owner) {
-    const notes: string[] = [];
-
-    if (item.is_giveaway && item.interested_count !== null) {
-      notes.push(describeInterest(item.interested_count));
-    }
-
-    return { actionLabel: null, notes };
+    return { actionLabel: null, notes: [] };
   }
 
   if (viewer.is_active_borrower) {
@@ -479,6 +465,10 @@ function ItemDetailBody({
             </Text>
           ))}
 
+          {viewer.is_owner && item.is_giveaway ? (
+            <GiveawayOwnerActions item={item} />
+          ) : null}
+
           {viewer.is_owner ? <OwnerActions itemId={item.id} /> : null}
         </View>
       ) : null}
@@ -493,6 +483,9 @@ export function ItemDetailScreen() {
   const { user } = useSession();
   const { data, error, isPending, isFetching, isRefetching, refetch } =
     useItemDetailQuery(rawId);
+  const detailKey = useMemo(() => itemKeys.detail(rawId ?? ''), [rawId]);
+
+  useRefreshOnFocus(detailKey);
 
   const handleOpenThread = useCallback(
     (messageId: string) => {

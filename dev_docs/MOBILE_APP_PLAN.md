@@ -47,6 +47,10 @@ Backend additions the mobile roadmap still needs, each noted on the PR that depe
 | an email confirmation endpoint, or a decision to open the web page | PR 17 |
 | `GET /categories/<id>/items`, `GET /tags/<id>/items` | PR 18 |
 | share-token generation and `share_token` on item detail and loan requests | Later |
+| reject selecting a giveaway recipient while one is pending pickup (a bug, see PR 15) | PR 15 follow-up |
+| `claimed_at` on item summary and detail; the recipient on `/me/items?kind=past_giveaways` | PR 15 follow-up |
+| a way for a giveaway owner to message an interested member with no conversation | PR 15 follow-up |
+| `is_giveaway` and `claim_status` on a thread's item context | PR 15 follow-up |
 
 ## Release Milestones
 
@@ -315,7 +319,23 @@ Needs a human: 14b cannot merge until meutch#565 does, and the branch is stacked
 
 ### PR 15: Giveaways
 
-- interest list, select or change recipient, release to all, confirm handoff, mark given away
+Giveaways are read-only in the app today: item detail shows the owner an interest count and status banners, with no actions. Every route PR 15 needs is already in `/api/v1` (interest list, select or change recipient, release to all, confirm handoff, mark given away), so it is mobile-only. Buttons follow the server's `actions` and `claim_status`, and the server's 403, 409, and 400 messages show as returned.
+
+- [x] Stage 1, foundations: `src/lib/giveaways.ts` (types, parsers, `fetchGiveawayInterests`, `selectRecipient`, `changeRecipient`, `performGiveawayAction`); `itemKeys.giveawayInterests`; one cache helper for every giveaway mutation (refetch the item detail and interest list, mark item lists, the feed, and messages stale)
+- [x] Stage 2: `useGiveawayInterestsQuery`, `useRecipientMutation` (select or change), `useGiveawayActionMutation` (release to all, confirm handoff, mark given away); `GiveawayInterestsScreen` at `/item/[id]/interests` (pick a person, or let Meutch pick first, next, or at random); `GiveawayOwnerActions`
+- [x] Stage 3: owner actions on item detail in place of the interest-count note; a giveaway banner in the thread, with "Give it to this person" for the owner of an unclaimed giveaway
+- [x] Stage 4: assembled, independent review, screenshots, manual checks against a local backend, draft PR ([#35](https://github.com/sfirke/meutch-mobile/pull/35))
+
+Changes from the plan: the pending-pickup recipient is named by the item's existing status banner ("Going to …"), so the owner actions don't repeat it; "Change recipient" shows only when someone else is still waiting (item detail's `interested_count` counts active interests only), since the server's change otherwise returns 409; "Mark handoff complete" asks for confirmation, which the web does not; the cache helper also writes the mutation's `item` into the detail cache, refetches open threads (selecting a recipient posts a message into the thread), and refreshes on a 400, 404, or 409 so stale buttons don't linger; the thread banner is skipped on threads with an active loan, since the thread payload has no giveaway flag and each banner costs an item read; each confirm guards against a double tap.
+
+Verification: `npm run verify` (164 suites, 1754 tests). Headless web screenshots of item detail as the owner of an unclaimed giveaway with and without interest, pending pickup with and without someone else waiting, and claimed; the Mark as given away, Mark handoff complete, and Release to everyone dialogs, and the handoff dialog showing a 409; the interest list in select and change mode with a person picked (the current recipient shown as "Chosen now" and not selectable) and its confirm dialog; the thread banner as the owner with "Give it to this person" and its dialog, and as an interested member. Against a local backend on meutch `main` with seeded users: interest list 200 with `actions`; select first 200 with the "You've been selected" message in the recipient's thread; change next 200; change manual to the current recipient 409 "That recipient is currently selected."; release 200; select manual for someone who never asked 400 "You can only select someone who has asked about this giveaway."; select random then confirm handoff 200, again 409 "This giveaway is not pending pickup."; mark given away 200, again 409 "This giveaway is no longer available."; a non-owner on all six routes 403; manual without `user_id` 422; a claimed giveaway's detail 404 for anyone but the owner and recipient, which the thread banner treats as "show nothing".
+
+Needs a human: device QA on iOS and Android (no native modules are added, so no new build is needed), including screen reader labels on the interest list and thread banner.
+
+Follow-ups:
+- Backend: `select_recipient` accepts an item already in `pending_pickup`, so a second select (for example from a thread banner that hasn't refreshed) leaves two interests `selected` and never tells the first person; it should be a 409 like the other state checks.
+- API: `claimed_at` on item summary and detail; the recipient on `/me/items?kind=past_giveaways`; a way for the owner to message an interested member who has no conversation; giveaway state (`is_giveaway`, `claim_status`) on the thread's item context, so the banner needs no item read.
+- App: the interest list's unread counts can lag for up to 30 seconds after reading a chat, since reading a thread doesn't mark the interest list stale.
 
 ### PR 16: Request Writes
 

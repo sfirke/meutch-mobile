@@ -161,6 +161,20 @@ describe('detail stacks', () => {
     expect(getPathname()).toBe(`/item/${ITEM_ID}/edit`);
   });
 
+  test('mounts the giveaway interests screen for an item interests link', async () => {
+    mockSession({ status: 'signed-in', user: member });
+
+    const { getPathname } = renderRouter('app', {
+      initialUrl: `/item/${ITEM_ID}/interests`,
+    });
+
+    // As above: the empty fetch never returns an interests payload.
+    expect(
+      await screen.findByLabelText('Loading interested people'),
+    ).toBeTruthy();
+    expect(getPathname()).toBe(`/item/${ITEM_ID}/interests`);
+  });
+
   test('mounts the settings screen at /profile/settings', async () => {
     mockSession({ status: 'signed-in', user: member });
 

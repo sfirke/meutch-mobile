@@ -125,6 +125,9 @@ export const itemKeys = {
       { kind: filters.kind, q: normalizeSearchQuery(filters.q) },
     ] as const,
   detail: (id: string) => [...itemKeys.all, 'detail', id] as const,
+  // Not under `detail`, so invalidating the detail does not prefix-match it.
+  giveawayInterests: (id: string) =>
+    [...itemKeys.all, 'giveaway-interests', id] as const,
 };
 
 export const categoryKeys = {

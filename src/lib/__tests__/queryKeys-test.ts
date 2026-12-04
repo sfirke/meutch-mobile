@@ -121,6 +121,19 @@ describe('query keys', () => {
     ]);
   });
 
+  test('giveaway interest keys are scoped by item and not under detail', () => {
+    const id = 'b2222222-2222-4222-8222-222222222222';
+
+    expect(itemKeys.giveawayInterests(id)).toEqual([
+      'items',
+      'giveaway-interests',
+      id,
+    ]);
+    expect(itemKeys.giveawayInterests(id)).not.toEqual(
+      expect.arrayContaining(['detail']),
+    );
+  });
+
   test('my item keys include the kind and normalize the search query', () => {
     expect(itemKeys.mine({ kind: 'lending' })).toEqual([
       'items',

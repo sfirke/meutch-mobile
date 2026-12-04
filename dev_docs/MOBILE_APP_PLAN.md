@@ -315,7 +315,12 @@ Needs a human: 14b cannot merge until meutch#565 does, and the branch is stacked
 
 ### PR 15: Giveaways
 
-- interest list, select or change recipient, release to all, confirm handoff, mark given away
+Giveaways are read-only in the app today: item detail shows the owner an interest count and status banners, with no actions. Every route PR 15 needs is already in `/api/v1` (interest list, select or change recipient, release to all, confirm handoff, mark given away), so it is mobile-only. Buttons follow the server's `actions` and `claim_status`, and the server's 403, 409, and 400 messages show as returned.
+
+- [x] Stage 1, foundations: `src/lib/giveaways.ts` (types, parsers, `fetchGiveawayInterests`, `selectRecipient`, `changeRecipient`, `performGiveawayAction`); `itemKeys.giveawayInterests`; one cache helper for every giveaway mutation (refetch the item detail and interest list, mark item lists, the feed, and messages stale)
+- [ ] Stage 2: `useGiveawayInterestsQuery`, `useRecipientMutation` (select or change), `useGiveawayActionMutation` (release to all, confirm handoff, mark given away); `GiveawayInterestsScreen` at `/item/[id]/interests` (pick a person, or let Meutch pick first, next, or at random); `GiveawayOwnerActions`
+- [ ] Stage 3: owner actions on item detail in place of the interest-count note; a giveaway banner in the thread, with "Give it to this person" for the owner of an unclaimed giveaway
+- [ ] Stage 4: assembled, independent review, screenshots, manual checks against a local backend, draft PR
 
 ### PR 16: Request Writes
 

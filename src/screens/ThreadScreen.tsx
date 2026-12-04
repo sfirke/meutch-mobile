@@ -18,6 +18,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Avatar } from '../components/Avatar';
 import { ErrorState } from '../components/ErrorState';
+import { GiveawayThreadBanner } from '../components/GiveawayThreadBanner';
 import { Icon } from '../components/Icon';
 import { LoanBanner } from '../components/LoanBanner';
 import { MemberPressable } from '../components/MemberPressable';
@@ -197,6 +198,12 @@ function ThreadList({
             onPressRequest={onPressRequest}
             sharedCircles={thread.shared_circles}
           />
+          {thread.context.kind === 'item' ? (
+            <GiveawayThreadBanner
+              itemId={thread.context.item.id}
+              otherUser={thread.other_user}
+            />
+          ) : null}
           {thread.active_loan ? <LoanBanner loan={thread.active_loan} /> : null}
         </View>
       }

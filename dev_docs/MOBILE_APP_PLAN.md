@@ -319,7 +319,7 @@ Giveaways are read-only in the app today: item detail shows the owner an interes
 
 - [x] Stage 1, foundations: `src/lib/giveaways.ts` (types, parsers, `fetchGiveawayInterests`, `selectRecipient`, `changeRecipient`, `performGiveawayAction`); `itemKeys.giveawayInterests`; one cache helper for every giveaway mutation (refetch the item detail and interest list, mark item lists, the feed, and messages stale)
 - [x] Stage 2: `useGiveawayInterestsQuery`, `useRecipientMutation` (select or change), `useGiveawayActionMutation` (release to all, confirm handoff, mark given away); `GiveawayInterestsScreen` at `/item/[id]/interests` (pick a person, or let Meutch pick first, next, or at random); `GiveawayOwnerActions`
-- [ ] Stage 3: owner actions on item detail in place of the interest-count note; a giveaway banner in the thread, with "Give it to this person" for the owner of an unclaimed giveaway
+- [x] Stage 3: owner actions on item detail in place of the interest-count note; a giveaway banner in the thread, with "Give it to this person" for the owner of an unclaimed giveaway
 - [ ] Stage 4: assembled, independent review, screenshots, manual checks against a local backend, draft PR
 
 ### PR 16: Request Writes

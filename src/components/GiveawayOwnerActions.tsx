@@ -178,19 +178,13 @@ export function GiveawayOwnerActions({ item }: { item: ItemDetail }) {
   };
 
   const dialog = confirming ? describeDialog(confirming.action) : null;
-  const pickup = item.claim_status === 'pending_pickup';
+  // The screen's status banner already names a pending recipient.
+  const unclaimed = item.claim_status !== 'pending_pickup';
   const asked = (item.interested_count ?? 0) > 0;
 
   return (
     <View style={styles.card} testID="giveaway-owner-actions">
-      {pickup ? (
-        <Text style={styles.note} testID="giveaway-recipient-note">
-          {item.claimed_by
-            ? `Waiting for ${item.claimed_by.first_name} to pick it up`
-            : 'Waiting for the recipient to pick it up'}
-        </Text>
-      ) : null}
-      {!pickup && !asked ? (
+      {unclaimed && !asked ? (
         <Text style={styles.note} testID="giveaway-no-interest-note">
           No one has asked yet
         </Text>
@@ -233,7 +227,6 @@ export function GiveawayOwnerActions({ item }: { item: ItemDetail }) {
 const styles = StyleSheet.create({
   card: {
     gap: spacing[10],
-    marginTop: spacing[12],
   },
   button: {
     alignItems: 'center',

@@ -152,23 +152,15 @@ describe('<GiveawayOwnerActions />', () => {
     expect(mockPush).toHaveBeenCalledWith(`/item/${ITEM_ID}/interests`);
   });
 
-  test('pending pickup names the recipient and shows all three buttons', () => {
+  test('pending pickup shows all three buttons', () => {
     renderActions(
       buildItem({ claim_status: 'pending_pickup', claimed_by: recipient }),
     );
 
-    expect(screen.getByText('Waiting for Ben to pick it up')).toBeTruthy();
+    expect(screen.queryByText('No one has asked yet')).toBeNull();
     expect(screen.getByTestId('giveaway-action-confirm-handoff')).toBeTruthy();
     expect(screen.getByTestId('giveaway-action-change-recipient')).toBeTruthy();
     expect(screen.getByTestId('giveaway-action-release-to-all')).toBeTruthy();
-  });
-
-  test('pending pickup copes with a missing recipient', () => {
-    renderActions(buildItem({ claim_status: 'pending_pickup' }));
-
-    expect(
-      screen.getByText('Waiting for the recipient to pick it up'),
-    ).toBeTruthy();
   });
 
   test('change recipient routes to the interested people', () => {

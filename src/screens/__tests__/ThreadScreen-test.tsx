@@ -236,6 +236,56 @@ describe('<ThreadScreen />', () => {
     expect(screen.queryByTestId('loan-banner')).toBeNull();
   });
 
+  test('shows the giveaway banner for an item thread about a giveaway', async () => {
+    const authenticatedApiFetch = renderThreadScreen({
+      routes: {
+        [`/items/${ITEM_ID}`]: {
+          item: {
+            id: ITEM_ID,
+            name: 'Cordless drill',
+            description: null,
+            available: true,
+            is_giveaway: true,
+            giveaway_visibility: 'default',
+            claim_status: 'unclaimed',
+            created_at: '2026-05-26T18:30:00+00:00',
+            image_url: null,
+            owner: viewer,
+            category: {
+              id: 'c3333333-3333-4333-8333-333333333333',
+              name: 'Tools',
+            },
+            tags: [],
+            images: [],
+            claimed_by: null,
+            current_loan: null,
+            viewer_interest_status: null,
+            interested_count: 2,
+          },
+          viewer: {
+            is_owner: true,
+            shares_circle_with_owner: true,
+            is_active_borrower: false,
+          },
+        },
+      },
+    });
+
+    expect(await screen.findByText('Available, 2 interested')).toBeTruthy();
+    expect(screen.getByTestId('giveaway-thread-give')).toBeTruthy();
+    expect(callsTo(authenticatedApiFetch, `/items/${ITEM_ID}`)).toHaveLength(1);
+  });
+
+  test('has no giveaway banner or item fetch without item context', async () => {
+    const authenticatedApiFetch = renderThreadScreen({
+      thread: { item: null, active_loan: null },
+    });
+
+    expect(await screen.findByText('Sure, any time after noon.')).toBeTruthy();
+    expect(screen.queryByTestId('giveaway-thread-banner')).toBeNull();
+    expect(callsTo(authenticatedApiFetch, `/items/${ITEM_ID}`)).toHaveLength(0);
+  });
+
   test('shows non-participant copy with no retry on a 403', async () => {
     renderThreadScreen({
       threadRoute: jsonResponse(

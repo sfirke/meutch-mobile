@@ -1,4 +1,5 @@
 import {
+  act,
   fireEvent,
   screen,
   waitFor,
@@ -442,37 +443,37 @@ describe('<GiveawayInterestsScreen />', () => {
     expect(screen.getByText('View chat')).toBeTruthy();
   });
 
-  test('a 409 keeps the screen open, shows why, and refetches the list', async () => {
-    const apiFetch = renderScreen({
-      [INTERESTS_PATH]: buildCollection(SELECT_ACTIONS),
-      [SELECT_ROUTE]: jsonResponse(
-        {
-          error: {
-            code: 'CONFLICT',
-            message: 'This item has already been claimed.',
-          },
-        },
-        409,
-      ),
-    });
-    await screen.findByText('Ana Example');
-    expect(getCalls(apiFetch)).toBe(1);
+  test.each([
+    [400, 'INVALID_ACTION', 'Invalid selection. Please try again.', null],
+    // A 404 shows the app's own copy, not the server text.
+    [404, 'NOT_FOUND', 'Item not found.', "This isn't available anymore."],
+    [409, 'CONFLICT', 'This item has already been claimed.', null],
+  ])(
+    'a %s keeps the screen open, shows why, and refetches the list',
+    async (status, code, message, shown) => {
+      const apiFetch = renderScreen({
+        [INTERESTS_PATH]: buildCollection(SELECT_ACTIONS),
+        [SELECT_ROUTE]: jsonResponse({ error: { code, message } }, status),
+      });
+      await screen.findByText('Ana Example');
+      expect(getCalls(apiFetch)).toBe(1);
 
-    fireEvent.press(radio('Ana Example'));
-    fireEvent.press(giveButton());
-    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+      fireEvent.press(radio('Ana Example'));
+      fireEvent.press(giveButton());
+      fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
 
-    expect(await screen.findByTestId('confirm-dialog-error')).toHaveTextContent(
-      'This item has already been claimed.',
-    );
-    await waitFor(() => expect(getCalls(apiFetch)).toBe(2));
-    expect(mockBack).not.toHaveBeenCalled();
-    expect(mockReplace).not.toHaveBeenCalled();
+      expect(
+        await screen.findByTestId('confirm-dialog-error'),
+      ).toHaveTextContent(shown ?? message);
+      await waitFor(() => expect(getCalls(apiFetch)).toBe(2));
+      expect(mockBack).not.toHaveBeenCalled();
+      expect(mockReplace).not.toHaveBeenCalled();
 
-    fireEvent.press(dialog().getByRole('button', { name: 'Cancel' }));
-    expect(screen.queryByTestId('confirm-dialog')).toBeNull();
-    expect(screen.getByText('Ana Example')).toBeTruthy();
-  });
+      fireEvent.press(dialog().getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      expect(screen.getByText('Ana Example')).toBeTruthy();
+    },
+  );
 
   test('a 409 that ends the choice keeps the dialog up until closed', async () => {
     let loads = 0;
@@ -566,5 +567,32 @@ describe('<GiveawayInterestsScreen />', () => {
       jsonResponse({ error: { code: 'CONFLICT', message: 'Done.' } }, 409),
     );
     expect(await screen.findByTestId('confirm-dialog-error')).toBeTruthy();
+  });
+
+  test('two quick confirms before a re-render post once', async () => {
+    let settle: (response: Response) => void = () => {};
+    const apiFetch = renderScreen(
+      { [INTERESTS_PATH]: buildCollection(SELECT_ACTIONS) },
+      (base) => (path, init) =>
+        init?.method === 'POST'
+          ? new Promise<Response>((resolve) => (settle = resolve))
+          : base(path, init),
+    );
+    await screen.findByText('Ana Example');
+
+    fireEvent.press(screen.getByRole('button', { name: 'First to ask' }));
+    const confirmButton = screen.getByTestId('confirm-dialog-confirm');
+    act(() => {
+      fireEvent.press(confirmButton);
+      fireEvent.press(confirmButton);
+    });
+
+    await waitFor(() =>
+      expect(postBodies(apiFetch as jest.Mock)).toHaveLength(1),
+    );
+
+    settle(jsonResponse(MUTATION_RESPONSE));
+    await waitFor(() => expect(mockBack).toHaveBeenCalledTimes(1));
+    expect(postBodies(apiFetch as jest.Mock)).toHaveLength(1);
   });
 });

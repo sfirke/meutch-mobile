@@ -6,6 +6,9 @@ import {
   type RecipientMutationResponse,
   type RecipientSelection,
 } from '../lib/giveaways';
+import { isApiError } from '../lib/api';
+import { itemKeys } from '../lib/queryKeys';
+import type { ItemDetailResponse } from '../lib/items';
 import { useSession } from '../session/SessionProvider';
 import { invalidateGiveawayCaches } from './giveawayCacheUpdates';
 
@@ -30,6 +33,19 @@ export function useRecipientMutation(itemId: string) {
         itemId,
         selection,
       ),
-    onSuccess: () => invalidateGiveawayCaches(queryClient, itemId),
+    onSuccess: (response) => {
+      // Drop stale owner buttons now; the refetch below confirms.
+      queryClient.setQueryData<ItemDetailResponse>(
+        itemKeys.detail(itemId),
+        (old) => (old ? { ...old, item: response.item } : old),
+      );
+      invalidateGiveawayCaches(queryClient, itemId);
+    },
+    // The item state moved on; refresh so the screen shows the real state.
+    onError: (error) => {
+      if (isApiError(error) && [400, 404, 409].includes(error.status)) {
+        invalidateGiveawayCaches(queryClient, itemId);
+      }
+    },
   });
 }

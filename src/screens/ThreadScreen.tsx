@@ -31,7 +31,7 @@ import {
   type ErrorCopyOverrides,
 } from '../lib/errorCopy';
 import type { MessageSummary, MessageThread } from '../lib/messages';
-import { isUuid } from '../lib/parse';
+import { DELETED_USER_NAME, isUuid } from '../lib/parse';
 import { messageKeys } from '../lib/queryKeys';
 import { useMarkThreadReadMutation } from '../query/useMarkThreadReadMutation';
 import { useRefreshOnFocus } from '../query/useRefreshOnFocus';
@@ -198,10 +198,14 @@ function ThreadList({
             onPressRequest={onPressRequest}
             sharedCircles={thread.shared_circles}
           />
-          {thread.context.kind === 'item' ? (
+          {thread.context.kind === 'item' && !thread.active_loan ? (
             <GiveawayThreadBanner
               itemId={thread.context.item.id}
-              otherUser={thread.other_user}
+              otherUser={
+                thread.other_user.full_name === DELETED_USER_NAME
+                  ? null
+                  : thread.other_user
+              }
             />
           ) : null}
           {thread.active_loan ? <LoanBanner loan={thread.active_loan} /> : null}

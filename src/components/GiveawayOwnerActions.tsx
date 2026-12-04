@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Pressable,
   StyleSheet,
@@ -56,7 +56,10 @@ export function describeGiveawayActions(
   item: Pick<ItemDetail, 'claim_status' | 'interested_count'>,
 ): GiveawayOwnerActionDescriptor[] {
   if (item.claim_status === 'pending_pickup') {
-    return [CONFIRM_HANDOFF, CHANGE_RECIPIENT, RELEASE_TO_ALL];
+    // The selected recipient is not in the count: with 0, no one else is left.
+    return (item.interested_count ?? 0) > 0
+      ? [CONFIRM_HANDOFF, CHANGE_RECIPIENT, RELEASE_TO_ALL]
+      : [CONFIRM_HANDOFF, RELEASE_TO_ALL];
   }
 
   if (item.claim_status === 'claimed') {
@@ -149,6 +152,7 @@ export function GiveawayOwnerActions({ item }: { item: ItemDetail }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState<Confirming | null>(null);
   const mutation = useGiveawayActionMutation(item.id);
+  const inFlight = useRef(false);
   const actions = describeGiveawayActions(item);
 
   if (actions.length === 0) {
@@ -158,13 +162,18 @@ export function GiveawayOwnerActions({ item }: { item: ItemDetail }) {
   const close = () => {
     setConfirming(null);
     mutation.reset();
+    inFlight.current = false;
   };
 
   const confirm = () => {
-    if (confirming) {
+    if (confirming && !inFlight.current) {
+      inFlight.current = true;
       // The detail query refetches itself on success; just close.
       mutation.mutate(confirming.action, {
         onSuccess: () => setConfirming(null),
+        onSettled: () => {
+          inFlight.current = false;
+        },
       });
     }
   };

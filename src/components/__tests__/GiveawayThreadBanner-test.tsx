@@ -192,7 +192,7 @@ describe('<GiveawayThreadBanner />', () => {
   test('the banner opens the item', async () => {
     renderBanner({ [`/items/${ITEM_ID}`]: detail() });
 
-    fireEvent.press(await screen.findByLabelText('View giveaway'));
+    fireEvent.press(await screen.findByLabelText('View giveaway, Available'));
 
     expect(mockPush).toHaveBeenCalledWith(`/item/${ITEM_ID}`);
   });
@@ -317,6 +317,13 @@ describe('<GiveawayThreadBanner />', () => {
     expect(
       await screen.findByRole('button', { name: 'Giving...', disabled: true }),
     ).toBeTruthy();
+
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+    expect(
+      authenticatedApiFetch.mock.calls.filter(
+        ([, init]) => init?.method === 'POST',
+      ),
+    ).toHaveLength(1);
 
     settle(errorBody('CONFLICT', 'Done.', 409));
     expect(await screen.findByTestId('confirm-dialog-error')).toBeTruthy();

@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { describeError, forbiddenMessageOverride } from '../lib/errorCopy';
@@ -45,11 +45,13 @@ export function GiveawayThreadBanner({
   const [confirming, setConfirming] = useState(false);
   const { data } = useItemDetailQuery(itemId);
   const mutation = useRecipientMutation(itemId);
+  const inFlight = useRef(false);
 
   if (!data || !data.item.is_giveaway) {
     return null;
   }
 
+  const status = describeStatus(data);
   const canGive =
     data.viewer.is_owner &&
     otherUser !== null &&
@@ -61,13 +63,19 @@ export function GiveawayThreadBanner({
   };
 
   const confirm = () => {
-    if (otherUser) {
+    if (otherUser && !inFlight.current) {
+      inFlight.current = true;
       mutation.mutate(
         {
           mode: 'select',
           selection: { method: 'manual', userId: otherUser.id },
         },
-        { onSuccess: close },
+        {
+          onSuccess: close,
+          onSettled: () => {
+            inFlight.current = false;
+          },
+        },
       );
     }
   };
@@ -75,7 +83,7 @@ export function GiveawayThreadBanner({
   return (
     <View style={styles.wrapper} testID="giveaway-thread-banner">
       <Pressable
-        accessibilityLabel="View giveaway"
+        accessibilityLabel={`View giveaway, ${status}`}
         accessibilityRole="button"
         onPress={() => router.push(`/item/${itemId}`)}
         style={({ pressed }) => [styles.banner, pressed && styles.pressed]}
@@ -83,7 +91,7 @@ export function GiveawayThreadBanner({
       >
         <Icon color={colors.primaryDark} name="giveaway" size={18} />
         <Text style={styles.label} testID="giveaway-thread-banner-status">
-          {describeStatus(data)}
+          {status}
         </Text>
         <Icon color={colors.secondary} name="chevron" size={12} />
       </Pressable>
@@ -138,7 +146,7 @@ const styles = StyleSheet.create({
   },
   buttonLabel: {
     color: colors.text,
-    ...typography.label,
+    ...typography.buttonSmall,
   },
   label: {
     color: colors.text,
@@ -153,7 +161,7 @@ const styles = StyleSheet.create({
     borderColor: colors.primaryDark,
     borderRadius: radii.sm,
     borderWidth: 1,
-    gap: spacing[10],
+    gap: spacing[14],
     padding: spacing[12],
   },
 });

@@ -77,6 +77,9 @@ test('invalidates each key with the chosen refetchType', async () => {
     queryKey: messageKeys.all,
     refetchType: 'none',
   });
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: [...messageKeys.all, 'thread'],
+  });
 
   cleanup();
 });
@@ -115,7 +118,7 @@ test('an unmounted interest list is marked stale and left for its next mount', a
   cleanup();
 });
 
-test('marks mounted lists, feed, and messages stale without refetching', async () => {
+test('marks mounted lists, feed, and inbox stale without refetching', async () => {
   const { queryClient, seed, run, cleanup } = setup();
   const keys = [
     itemKeys.list(),
@@ -123,7 +126,6 @@ test('marks mounted lists, feed, and messages stale without refetching', async (
     itemKeys.detail(OTHER_ITEM_ID),
     feedKeys.list(),
     messageKeys.inbox({ status: 'inbox' }),
-    messageKeys.thread('m1'),
   ];
   const fetches = keys.map((key) => seed(key, true));
 
@@ -133,6 +135,22 @@ test('marks mounted lists, feed, and messages stale without refetching', async (
     expect(queryClient.getQueryState(key)?.isInvalidated).toBe(true);
     expect(fetches[index]).not.toHaveBeenCalled();
   }
+
+  cleanup();
+});
+
+test('refetches a mounted thread and marks an unmounted one stale', async () => {
+  const { queryClient, seed, run, cleanup } = setup();
+  const fetchMounted = seed(messageKeys.thread('m1'), true);
+  const fetchUnmounted = seed(messageKeys.thread('m2'), false);
+
+  await run();
+
+  expect(fetchMounted).toHaveBeenCalledTimes(1);
+  expect(fetchUnmounted).not.toHaveBeenCalled();
+  expect(
+    queryClient.getQueryState(messageKeys.thread('m2'))?.isInvalidated,
+  ).toBe(true);
 
   cleanup();
 });

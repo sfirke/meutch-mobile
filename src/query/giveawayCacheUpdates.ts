@@ -6,8 +6,8 @@ import { markItemListsStale } from './itemCacheUpdates';
 /**
  * Shared cache update for every giveaway mutation. The item detail and the
  * interest list refetch now if mounted. Item lists and the feed are only
- * marked stale (reads are rate-limited). Messages are marked stale too, since
- * the server posts system messages to recipients.
+ * marked stale (reads are rate-limited). Messages are marked stale too, and
+ * mounted threads refetch, since the server posts system messages into them.
  */
 export function invalidateGiveawayCaches(
   queryClient: QueryClient,
@@ -25,5 +25,9 @@ export function invalidateGiveawayCaches(
   void queryClient.invalidateQueries({
     queryKey: messageKeys.all,
     refetchType: 'none',
+  });
+
+  void queryClient.invalidateQueries({
+    queryKey: [...messageKeys.all, 'thread'],
   });
 }

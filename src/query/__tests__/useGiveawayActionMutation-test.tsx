@@ -9,6 +9,7 @@ import {
   mockApiFetch,
   mockSession,
 } from '../../test-utils/renderWithProviders';
+import { itemKeys } from '../../lib/queryKeys';
 import { invalidateGiveawayCaches } from '../giveawayCacheUpdates';
 import type { GiveawayAction } from '../../lib/giveaways';
 import { useGiveawayActionMutation } from '../useGiveawayActionMutation';
@@ -112,14 +113,14 @@ test.each([
   },
 );
 
-test('a 409 exposes the ApiError and skips the cache update', async () => {
+test('a 409 exposes the ApiError and refreshes the caches', async () => {
   const authenticatedApiFetch = mockApiFetch({
     [`POST /items/${ITEM_ID}/confirm-handoff`]: jsonResponse(
       { error: { code: 'CONFLICT', message: 'Nothing to confirm.' } },
       409,
     ),
   });
-  const { result } = renderActionHook(authenticatedApiFetch);
+  const { result, queryClient } = renderActionHook(authenticatedApiFetch);
 
   await act(async () => {
     await result.current.mutateAsync('confirm-handoff').catch(() => {});
@@ -128,5 +129,53 @@ test('a 409 exposes the ApiError and skips the cache update', async () => {
   await waitFor(() => expect(result.current.isError).toBe(true));
   const { error } = result.current;
   expect(isApiError(error) && error.status).toBe(409);
+  expect(invalidateGiveawayCaches).toHaveBeenCalledWith(queryClient, ITEM_ID);
+});
+
+test.each([
+  [
+    'a 500',
+    () => jsonResponse({ error: { code: 'SERVER', message: 'Boom.' } }, 500),
+  ],
+  ['a network error', () => Promise.reject(new Error('offline'))],
+])('%s does not refresh the caches', async (_label, respond) => {
+  const authenticatedApiFetch = mockApiFetch({
+    [`POST /items/${ITEM_ID}/confirm-handoff`]: respond as () => Response,
+  });
+  const { result } = renderActionHook(authenticatedApiFetch);
+
+  await act(async () => {
+    await result.current.mutateAsync('confirm-handoff').catch(() => {});
+  });
+
+  await waitFor(() => expect(result.current.isError).toBe(true));
   expect(invalidateGiveawayCaches).not.toHaveBeenCalled();
+});
+
+test('writes the response item into the cached detail and keeps the viewer', async () => {
+  const authenticatedApiFetch = mockApiFetch({
+    [`POST /items/${ITEM_ID}/confirm-handoff`]: {
+      item: buildItem('unclaimed'),
+    },
+  });
+  const { result, queryClient } = renderActionHook(authenticatedApiFetch);
+  const viewer = { is_owner: true };
+
+  // The test client has gcTime 0, which would drop the unobserved entry.
+  queryClient.setQueryDefaults(itemKeys.all, { gcTime: Infinity });
+  queryClient.setQueryData(itemKeys.detail(ITEM_ID), {
+    item: buildItem('unclaimed'),
+    viewer,
+  });
+  await act(async () => {
+    await result.current.mutateAsync('confirm-handoff');
+  });
+
+  await waitFor(() => expect(result.current.isSuccess).toBe(true));
+  const cached = queryClient.getQueryData<{
+    item: { claim_status: string };
+    viewer: unknown;
+  }>(itemKeys.detail(ITEM_ID));
+  expect(cached?.item.claim_status).toBe('unclaimed');
+  expect(cached?.viewer).toBe(viewer);
 });

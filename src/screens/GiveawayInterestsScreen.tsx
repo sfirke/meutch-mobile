@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Platform,
   Pressable,
@@ -16,7 +16,6 @@ import { HeaderCancelButton } from '../components/HeaderCancelButton';
 import { Icon } from '../components/Icon';
 import { QueryStateView } from '../components/QueryStateView';
 import { useScrollBottomPadding } from '../hooks/useScrollBottomPadding';
-import { isApiError } from '../lib/api';
 import {
   describeError,
   forbiddenMessageOverride,
@@ -156,7 +155,9 @@ function InterestRow({
         <Text style={styles.meta}>{messages}</Text>
       </View>
       {selectable && checked ? (
-        <Icon color={colors.primaryDark} name="check" size={16} />
+        <View style={styles.check}>
+          <Icon color={colors.primaryDark} name="check" size={16} />
+        </View>
       ) : null}
     </>
   );
@@ -189,7 +190,7 @@ function InterestRow({
           {content}
         </Pressable>
       ) : (
-        <View accessibilityLabel={label} style={styles.rowContent}>
+        <View accessibilityLabel={label} accessible style={styles.rowContent}>
           {content}
         </View>
       )}
@@ -221,6 +222,8 @@ export function GiveawayInterestsScreen() {
   const recipient = useRecipientMutation(itemId);
   const [selectedUserId, setSelectedUserId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<Confirming | null>(null);
+  // `isPending` lags a render; this stops a fast double tap posting twice.
+  const submitting = useRef(false);
 
   useRefreshOnFocus(queryKey);
 
@@ -272,9 +275,11 @@ export function GiveawayInterestsScreen() {
   };
 
   const confirm = () => {
-    if (!confirming || pending) {
+    if (!confirming || pending || submitting.current) {
       return;
     }
+
+    submitting.current = true;
 
     const selection: RecipientSelection =
       confirming.method === 'manual'
@@ -293,11 +298,8 @@ export function GiveawayInterestsScreen() {
             router.replace(`/item/${itemId}`);
           }
         },
-        onError: (err) => {
-          // The list moved on under us; show the server's reason over a fresh list.
-          if (isApiError(err) && err.status === 409) {
-            void refetch();
-          }
+        onSettled: () => {
+          submitting.current = false;
         },
       },
     );
@@ -455,7 +457,11 @@ const styles = StyleSheet.create({
   chatLink: {
     alignSelf: 'flex-start',
     marginLeft: 40 + spacing[12] + spacing[8],
-    paddingVertical: spacing[4],
+    paddingBottom: spacing[4],
+    paddingTop: spacing[4],
+  },
+  check: {
+    paddingTop: spacing[4],
   },
   chatLinkText: {
     color: colors.primaryDark,
@@ -512,7 +518,6 @@ const styles = StyleSheet.create({
   row: {
     borderBottomColor: colors.border,
     borderBottomWidth: 1,
-    gap: spacing[4],
     paddingBottom: spacing[8],
   },
   rowBody: {
@@ -523,7 +528,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.secondaryBackground,
   },
   rowContent: {
-    alignItems: 'center',
+    alignItems: 'flex-start',
     borderRadius: radii.sm,
     flexDirection: 'row',
     gap: spacing[12],

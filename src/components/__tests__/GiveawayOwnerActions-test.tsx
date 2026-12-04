@@ -116,7 +116,7 @@ describe('describeGiveawayActions', () => {
     expect(actions[1].tone).toBe('destructive');
   });
 
-  test('pending pickup offers handoff, change recipient and release', () => {
+  test('pending pickup with others interested offers handoff, change recipient and release', () => {
     const actions = describeGiveawayActions(
       buildItem({ claim_status: 'pending_pickup', interested_count: 2 }),
     );
@@ -126,6 +126,15 @@ describe('describeGiveawayActions', () => {
       ['change-recipient', 'secondary'],
       ['release-to-all', 'destructive'],
     ]);
+  });
+
+  test('pending pickup with no one else interested hides change recipient', () => {
+    expect(
+      kinds({ claim_status: 'pending_pickup', interested_count: 0 }),
+    ).toEqual(['confirm-handoff', 'release-to-all']);
+    expect(
+      kinds({ claim_status: 'pending_pickup', interested_count: null }),
+    ).toEqual(['confirm-handoff', 'release-to-all']);
   });
 
   test('a claimed giveaway has no actions', () => {
@@ -152,9 +161,13 @@ describe('<GiveawayOwnerActions />', () => {
     expect(mockPush).toHaveBeenCalledWith(`/item/${ITEM_ID}/interests`);
   });
 
-  test('pending pickup shows all three buttons', () => {
+  test('pending pickup shows all three buttons when others asked', () => {
     renderActions(
-      buildItem({ claim_status: 'pending_pickup', claimed_by: recipient }),
+      buildItem({
+        claim_status: 'pending_pickup',
+        claimed_by: recipient,
+        interested_count: 1,
+      }),
     );
 
     expect(screen.queryByText('No one has asked yet')).toBeNull();
@@ -165,7 +178,11 @@ describe('<GiveawayOwnerActions />', () => {
 
   test('change recipient routes to the interested people', () => {
     renderActions(
-      buildItem({ claim_status: 'pending_pickup', claimed_by: recipient }),
+      buildItem({
+        claim_status: 'pending_pickup',
+        claimed_by: recipient,
+        interested_count: 1,
+      }),
     );
 
     fireEvent.press(screen.getByTestId('giveaway-action-change-recipient'));
@@ -345,5 +362,22 @@ describe('<GiveawayOwnerActions />', () => {
       jsonResponse({ error: { code: 'CONFLICT', message: 'Done.' } }, 409),
     );
     expect(await screen.findByTestId('confirm-dialog-error')).toBeTruthy();
+  });
+
+  test('a double tap on confirm posts once', async () => {
+    const authenticatedApiFetch = renderActions(buildItem(), {
+      [`POST /items/${ITEM_ID}/mark-given-away`]: {
+        item: buildItem({ claim_status: 'claimed' }),
+      },
+    });
+
+    fireEvent.press(screen.getByTestId('giveaway-action-mark-given-away'));
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => {
+      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+    });
+    expect(authenticatedApiFetch).toHaveBeenCalledTimes(1);
   });
 });

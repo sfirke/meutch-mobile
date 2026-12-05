@@ -29,6 +29,7 @@ const mockCanGoBack = jest.fn(() => true);
 
 jest.mock('expo-router', () => ({
   Stack: { Screen: jest.fn(() => null) },
+  useFocusEffect: jest.fn(),
   useLocalSearchParams: jest.fn(),
   useRouter: () => ({
     push: mockPush,
@@ -533,36 +534,80 @@ describe('<ItemDetailScreen /> affordances', () => {
     expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull();
   });
 
-  test('shows the interest count on the owner of a giveaway', async () => {
-    renderScreen({
-      viewer: { is_owner: true, shares_circle_with_owner: false },
-      item: { is_giveaway: true, interested_count: 3 },
+  describe('giveaway owner actions', () => {
+    const ownerViewer = { is_owner: true, shares_circle_with_owner: false };
+
+    test('offers the interest list and mark as given away when members asked', async () => {
+      renderScreen({
+        viewer: ownerViewer,
+        item: { is_giveaway: true, interested_count: 3 },
+      });
+
+      fireEvent.press(await screen.findByText('View interested people (3)'));
+
+      expect(mockPush).toHaveBeenCalledWith(`/item/${ITEM_ID}/interests`);
+      expect(screen.getByText('Mark as given away')).toBeTruthy();
+      expect(screen.queryByText('No one has asked yet')).toBeNull();
+      expect(screen.getByTestId('item-edit')).toBeTruthy();
+      expect(screen.getByTestId('item-delete')).toBeTruthy();
     });
 
-    expect(
-      await screen.findByText('3 members have expressed interest.'),
-    ).toBeTruthy();
-  });
+    test('tells the owner when no one has asked yet', async () => {
+      renderScreen({
+        viewer: ownerViewer,
+        item: { is_giveaway: true, interested_count: 0 },
+      });
 
-  test('tells the owner when nobody has expressed interest', async () => {
-    renderScreen({
-      viewer: { is_owner: true, shares_circle_with_owner: false },
-      item: { is_giveaway: true, interested_count: 0 },
+      expect(await screen.findByText('No one has asked yet')).toBeTruthy();
+      expect(screen.getByText('Mark as given away')).toBeTruthy();
+      expect(screen.queryByText(/View interested people/)).toBeNull();
     });
 
-    expect(
-      await screen.findByText('No one has expressed interest yet.'),
-    ).toBeTruthy();
-  });
+    test('offers pickup actions while pending pickup', async () => {
+      renderScreen({
+        viewer: ownerViewer,
+        item: {
+          available: false,
+          is_giveaway: true,
+          claim_status: 'pending_pickup',
+          claimed_by: recipient,
+          interested_count: 2,
+        },
+      });
 
-  test('omits the interest count when the API does not return one', async () => {
-    renderScreen({
-      viewer: { is_owner: true, shares_circle_with_owner: false },
-      item: { is_giveaway: true, interested_count: null },
+      expect(await screen.findByText('Going to Cy Placeholder.')).toBeTruthy();
+      expect(screen.getByText('Mark handoff complete')).toBeTruthy();
+      expect(screen.getByText('Change recipient')).toBeTruthy();
+      expect(screen.getByText('Release to everyone')).toBeTruthy();
     });
 
-    expect(await screen.findByTestId('item-edit')).toBeTruthy();
-    expect(screen.queryByText(/expressed interest/)).toBeNull();
+    test('offers no giveaway actions once claimed', async () => {
+      renderScreen({
+        viewer: ownerViewer,
+        item: {
+          available: false,
+          is_giveaway: true,
+          claim_status: 'claimed',
+          claimed_by: recipient,
+          interested_count: 2,
+        },
+      });
+
+      expect(await screen.findByTestId('item-edit')).toBeTruthy();
+      expect(screen.queryByTestId('giveaway-owner-actions')).toBeNull();
+      expect(screen.queryByText('Mark as given away')).toBeNull();
+    });
+
+    test('hides owner actions from a non-owner viewing a giveaway', async () => {
+      renderScreen({
+        item: { is_giveaway: true, interested_count: 3 },
+      });
+
+      expect(await screen.findByTestId('item-composer')).toBeTruthy();
+      expect(screen.queryByTestId('giveaway-owner-actions')).toBeNull();
+      expect(screen.queryByText(/View interested people/)).toBeNull();
+      expect(screen.queryByText('Mark as given away')).toBeNull();
+    });
   });
 
   test('offers interest on a public giveaway without a shared circle', async () => {

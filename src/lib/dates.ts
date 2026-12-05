@@ -124,3 +124,28 @@ export function addCalendarDays(value: string, days: number): string {
 export function compareCalendarDates(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
+
+function daysInMonth(year: number, month: number): number {
+  // Day 0 of the next month is the last day of this one.
+  return new Date(year, month, 0).getDate();
+}
+
+/**
+ * `value` plus `months` (negative to go back), clamping the day to the target
+ * month's length like Python's `relativedelta(months=n)`: Aug 31 + 6 months is
+ * Feb 28 (or Feb 29 in a leap year). Throws on an unparseable input.
+ */
+export function addCalendarMonths(value: string, months: number): string {
+  const date = parseCalendarDate(value);
+
+  if (!date) {
+    throw new Error(`Not a calendar date: ${value}`);
+  }
+
+  const monthIndex = date.year * 12 + (date.month - 1) + months;
+  const year = Math.floor(monthIndex / 12);
+  const month = monthIndex - year * 12 + 1;
+  const day = Math.min(date.day, daysInMonth(year, month));
+
+  return `${year}-${pad(month)}-${pad(day)}`;
+}

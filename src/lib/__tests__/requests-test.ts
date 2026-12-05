@@ -1,15 +1,33 @@
 import type { ApiFetch } from '../api';
+import { getRequestBody } from '../../test-utils/renderWithProviders';
 import {
+  canDeleteRequest,
+  canEditRequest,
+  canFulfillRequest,
+  canOfferItem,
+  createRequest as postRequest,
+  deleteRequest,
   describeRequestStatus,
   fetchMyRequests,
   fetchRequestDetail,
+  fetchRespondDraft,
   formatRequestDate,
+  fulfillRequest,
   isRequestExpired,
+  isRequestOwner,
   parseRequestDetailResponse,
   parseRequestListPage,
   parseRequestSummary,
+  parseRespondDraft,
+  REQUEST_FIELDS,
+  requestCalendarDate,
+  requestExpiryBounds,
+  respondToRequest,
   SEEKING_LABELS,
+  toRequestPayload,
+  updateRequest,
   VISIBILITY_LABELS,
+  type RequestWriteInput,
 } from '../requests';
 
 function createMockResponse(body: unknown, status = 200): Response {
@@ -307,6 +325,411 @@ describe('request labels', () => {
     expect(VISIBILITY_LABELS).toEqual({
       public: 'Public',
       circles: 'Circles only',
+    });
+  });
+});
+
+// An id with reserved characters proves every path segment is encoded.
+const AWKWARD_ID = 'req/1 ?#';
+const AWKWARD_ITEM_ID = 'item/2 &';
+const ITEM_ID = 'd4444444-4444-4444-8444-444444444444';
+
+const writeInput: RequestWriteInput = {
+  title: '  Extension ladder  ',
+  description: '  Needs to reach a second-floor gutter.  ',
+  expires_at: '2026-07-01',
+  seeking: 'loan',
+  visibility: 'public',
+};
+
+const expectedPayload = {
+  title: 'Extension ladder',
+  description: 'Needs to reach a second-floor gutter.',
+  expires_at: '2026-07-01',
+  seeking: 'loan',
+  visibility: 'public',
+};
+
+function mockFetchOnce(
+  body: unknown,
+  status = 200,
+): jest.MockedFunction<ApiFetch> {
+  const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+  fetchImpl.mockResolvedValueOnce(createMockResponse(body, status));
+
+  return fetchImpl;
+}
+
+function headersOf(init: RequestInit | undefined): Record<string, string> {
+  return Object.fromEntries(new Headers(init?.headers).entries());
+}
+
+describe('toRequestPayload', () => {
+  test('trims the text fields and keeps exactly the write keys, in order', () => {
+    const payload = toRequestPayload({
+      ...writeInput,
+      // Extra keys a caller might pass along must never reach the server.
+      ...({ id: REQUEST_ID, status: 'open' } as object),
+    });
+
+    expect(payload).toEqual(expectedPayload);
+    expect(Object.keys(payload)).toEqual([...REQUEST_FIELDS]);
+  });
+
+  test.each(['', '   ', '\n\t'])(
+    'sends a blank description (%p) as null',
+    (description) => {
+      expect(toRequestPayload({ ...writeInput, description }).description).toBe(
+        null,
+      );
+    },
+  );
+
+  test('keeps a null description null', () => {
+    expect(
+      toRequestPayload({ ...writeInput, description: null }).description,
+    ).toBeNull();
+  });
+});
+
+describe('requestExpiryBounds', () => {
+  test('runs from today to six months out, defaulting to 30 days', () => {
+    expect(requestExpiryBounds('2026-06-03')).toEqual({
+      min: '2026-06-03',
+      max: '2026-12-03',
+      defaultValue: '2026-07-03',
+    });
+  });
+
+  test('clamps the maximum to the end of a short month', () => {
+    expect(requestExpiryBounds('2026-08-31')).toEqual({
+      min: '2026-08-31',
+      max: '2027-02-28',
+      defaultValue: '2026-09-30',
+    });
+  });
+});
+
+describe('requestCalendarDate', () => {
+  test('reads the leading date of expires_at', () => {
+    expect(requestCalendarDate(parseRequestSummary(createRequest()))).toBe(
+      '2026-06-15',
+    );
+  });
+
+  test('returns null for an unparseable expires_at', () => {
+    expect(
+      requestCalendarDate(
+        parseRequestSummary(createRequest({ expires_at: 'soon' })),
+      ),
+    ).toBeNull();
+  });
+});
+
+describe('createRequest', () => {
+  test('posts the trimmed payload as JSON and parses the request', async () => {
+    const fetchImpl = mockFetchOnce({ request: createRequest() }, 201);
+
+    const request = await postRequest(fetchImpl, writeInput);
+    const [path, init] = fetchImpl.mock.calls[0];
+
+    expect(path).toBe('/requests');
+    expect(init?.method).toBe('POST');
+    expect(getRequestBody(init)).toEqual(expectedPayload);
+    expect(headersOf(init)).toMatchObject({
+      accept: 'application/json',
+      'content-type': 'application/json',
+    });
+    expect(request.id).toBe(REQUEST_ID);
+  });
+
+  test('rejects a malformed response', async () => {
+    await expect(
+      postRequest(mockFetchOnce({ request: { id: REQUEST_ID } }), writeInput),
+    ).rejects.toThrow('Invalid request payload.');
+    await expect(postRequest(mockFetchOnce(null), writeInput)).rejects.toThrow(
+      'Invalid request payload.',
+    );
+  });
+
+  test('rejects a non-2xx response', async () => {
+    await expect(
+      postRequest(mockFetchOnce({}, 422), writeInput),
+    ).rejects.toBeDefined();
+  });
+});
+
+describe('updateRequest', () => {
+  test('patches the encoded path with the full payload', async () => {
+    const fetchImpl = mockFetchOnce({ request: createRequest() });
+
+    const request = await updateRequest(fetchImpl, AWKWARD_ID, writeInput);
+    const [path, init] = fetchImpl.mock.calls[0];
+
+    expect(path).toBe(`/requests/${encodeURIComponent(AWKWARD_ID)}`);
+    expect(init?.method).toBe('PATCH');
+    expect(getRequestBody(init)).toEqual(expectedPayload);
+    expect(request.title).toBe('Extension ladder');
+  });
+
+  test('rejects a malformed response', async () => {
+    await expect(
+      updateRequest(mockFetchOnce({}), REQUEST_ID, writeInput),
+    ).rejects.toThrow('Invalid request payload.');
+  });
+});
+
+describe('deleteRequest', () => {
+  test('deletes the encoded path and parses the status', async () => {
+    const fetchImpl = mockFetchOnce({
+      request: { id: REQUEST_ID, status: 'deleted' },
+    });
+
+    const result = await deleteRequest(fetchImpl, AWKWARD_ID);
+    const [path, init] = fetchImpl.mock.calls[0];
+
+    expect(path).toBe(`/requests/${encodeURIComponent(AWKWARD_ID)}`);
+    expect(init?.method).toBe('DELETE');
+    expect(init?.body).toBeUndefined();
+    expect(headersOf(init)).toEqual({ accept: 'application/json' });
+    expect(result).toEqual({ id: REQUEST_ID, status: 'deleted' });
+  });
+
+  test.each([
+    ['no request', {}],
+    ['a missing status', { request: { id: REQUEST_ID } }],
+    ['an empty id', { request: { id: '', status: 'deleted' } }],
+    ['a non-object body', 'deleted'],
+  ])('rejects a response with %s', async (_label, body) => {
+    await expect(
+      deleteRequest(mockFetchOnce(body), REQUEST_ID),
+    ).rejects.toThrow('Invalid request status payload.');
+  });
+});
+
+describe('fulfillRequest', () => {
+  test('posts to the encoded fulfill path without a body', async () => {
+    const fetchImpl = mockFetchOnce({
+      request: { id: REQUEST_ID, status: 'fulfilled' },
+    });
+
+    const result = await fulfillRequest(fetchImpl, AWKWARD_ID);
+    const [path, init] = fetchImpl.mock.calls[0];
+
+    expect(path).toBe(`/requests/${encodeURIComponent(AWKWARD_ID)}/fulfill`);
+    expect(init?.method).toBe('POST');
+    expect(init?.body).toBeUndefined();
+    expect(headersOf(init)).toEqual({ accept: 'application/json' });
+    expect(result).toEqual({ id: REQUEST_ID, status: 'fulfilled' });
+  });
+
+  test('rejects a malformed response', async () => {
+    await expect(
+      fulfillRequest(
+        mockFetchOnce({ request: { status: 'fulfilled' } }),
+        REQUEST_ID,
+      ),
+    ).rejects.toThrow('Invalid request status payload.');
+  });
+});
+
+const draft = {
+  suggested_body: 'I have a ladder you could borrow.',
+  seeking_mismatch: null,
+  visibility_gap: 'Only your circles can see this item.',
+};
+
+describe('parseRespondDraft', () => {
+  test('parses a draft', () => {
+    expect(parseRespondDraft(draft)).toEqual(draft);
+  });
+
+  test('treats missing notes as null', () => {
+    expect(parseRespondDraft({ suggested_body: 'Hello' })).toEqual({
+      suggested_body: 'Hello',
+      seeking_mismatch: null,
+      visibility_gap: null,
+    });
+  });
+
+  test.each([
+    ['a non-object', null],
+    ['a missing body', { seeking_mismatch: null, visibility_gap: null }],
+    ['a non-string note', { ...draft, seeking_mismatch: 3 }],
+  ])('rejects %s', (_label, value) => {
+    expect(() => parseRespondDraft(value)).toThrow(
+      'Invalid respond draft payload.',
+    );
+  });
+});
+
+describe('fetchRespondDraft', () => {
+  test('gets the encoded draft path', async () => {
+    const fetchImpl = mockFetchOnce(draft);
+
+    const result = await fetchRespondDraft(
+      fetchImpl,
+      AWKWARD_ID,
+      AWKWARD_ITEM_ID,
+    );
+    const [path, init] = fetchImpl.mock.calls[0];
+
+    expect(path).toBe(
+      `/requests/${encodeURIComponent(AWKWARD_ID)}/respond/${encodeURIComponent(AWKWARD_ITEM_ID)}`,
+    );
+    expect(init?.method ?? 'GET').toBe('GET');
+    expect(result).toEqual(draft);
+  });
+});
+
+describe('respondToRequest', () => {
+  const message = {
+    id: MESSAGE_ID,
+    body: 'I have a ladder you could borrow.',
+    timestamp: '2026-06-04T10:00:00+00:00',
+    is_read: false,
+    sender: requester,
+    recipient: { ...requester, id: 'e5555555-5555-4555-8555-555555555555' },
+    loan_extension_request: null,
+  };
+
+  test('posts the body as JSON to the encoded path', async () => {
+    const fetchImpl = mockFetchOnce({ message }, 201);
+
+    const result = await respondToRequest(
+      fetchImpl,
+      AWKWARD_ID,
+      AWKWARD_ITEM_ID,
+      'I have a ladder you could borrow.',
+    );
+    const [path, init] = fetchImpl.mock.calls[0];
+
+    expect(path).toBe(
+      `/requests/${encodeURIComponent(AWKWARD_ID)}/respond/${encodeURIComponent(AWKWARD_ITEM_ID)}`,
+    );
+    expect(init?.method).toBe('POST');
+    expect(getRequestBody(init)).toEqual({
+      body: 'I have a ladder you could borrow.',
+    });
+    expect(result.id).toBe(MESSAGE_ID);
+  });
+
+  test('rejects a malformed response', async () => {
+    await expect(
+      respondToRequest(mockFetchOnce(null), REQUEST_ID, ITEM_ID, 'Hi'),
+    ).rejects.toThrow('Invalid respond payload.');
+    await expect(
+      respondToRequest(mockFetchOnce({}), REQUEST_ID, ITEM_ID, 'Hi'),
+    ).rejects.toThrow('Invalid message payload.');
+  });
+});
+
+describe('request permissions', () => {
+  const OWNER_ID = requester.id;
+  const OTHER_ID = 'f6666666-6666-4666-8666-666666666666';
+  // Before the 2026-06-15 expiry, and the day after it.
+  const BEFORE_EXPIRY = new Date('2026-06-10T12:00:00Z');
+  const AFTER_EXPIRY = new Date('2026-06-16T12:00:00Z');
+
+  const open = parseRequestSummary(createRequest());
+  const fulfilled = parseRequestSummary(createRequest({ status: 'fulfilled' }));
+  // The parser keeps only open and fulfilled, so a deleted status is null.
+  const deleted = parseRequestSummary(createRequest({ status: 'deleted' }));
+  const unknown = parseRequestSummary(createRequest({ status: null }));
+
+  test('the parser maps a deleted status to null', () => {
+    expect(deleted.status).toBeNull();
+  });
+
+  describe('isRequestOwner', () => {
+    test('matches the requester id', () => {
+      expect(isRequestOwner(open, OWNER_ID)).toBe(true);
+      expect(isRequestOwner(open, OTHER_ID)).toBe(false);
+    });
+
+    test.each([null, undefined, ''])('is false for a %p viewer', (viewer) => {
+      expect(isRequestOwner(open, viewer)).toBe(false);
+    });
+  });
+
+  describe('canEditRequest', () => {
+    test('lets the owner edit an open request, even once expired', () => {
+      expect(canEditRequest(open, OWNER_ID)).toBe(true);
+      // Expiry is not an input: editing is how the date is extended.
+      expect(isRequestExpired(open, AFTER_EXPIRY)).toBe(true);
+    });
+
+    test('refuses a non-owner', () => {
+      expect(canEditRequest(open, OTHER_ID)).toBe(false);
+      expect(canEditRequest(open, null)).toBe(false);
+    });
+
+    test.each([
+      ['fulfilled', fulfilled],
+      ['deleted', deleted],
+      ['unknown', unknown],
+    ])('refuses a %s request', (_label, request) => {
+      expect(canEditRequest(request, OWNER_ID)).toBe(false);
+    });
+  });
+
+  describe('canFulfillRequest', () => {
+    test('lets the owner mark an open request found', () => {
+      expect(canFulfillRequest(open, OWNER_ID)).toBe(true);
+    });
+
+    test('refuses a non-owner', () => {
+      expect(canFulfillRequest(open, OTHER_ID)).toBe(false);
+    });
+
+    test.each([
+      ['fulfilled', fulfilled],
+      ['deleted', deleted],
+      ['unknown', unknown],
+    ])('refuses a %s request', (_label, request) => {
+      expect(canFulfillRequest(request, OWNER_ID)).toBe(false);
+    });
+  });
+
+  describe('canDeleteRequest', () => {
+    test.each([
+      ['open', open],
+      ['fulfilled', fulfilled],
+      ['unknown', unknown],
+    ])('lets the owner delete a %s request', (_label, request) => {
+      expect(canDeleteRequest(request, OWNER_ID)).toBe(true);
+    });
+
+    test('refuses a non-owner', () => {
+      expect(canDeleteRequest(open, OTHER_ID)).toBe(false);
+      expect(canDeleteRequest(open, undefined)).toBe(false);
+    });
+  });
+
+  describe('canOfferItem', () => {
+    test('lets a non-owner offer on an open, unexpired request', () => {
+      expect(canOfferItem(open, OTHER_ID, BEFORE_EXPIRY)).toBe(true);
+    });
+
+    test('lets a signed-out viewer through; the server decides', () => {
+      expect(canOfferItem(open, null, BEFORE_EXPIRY)).toBe(true);
+    });
+
+    test('refuses the owner', () => {
+      expect(canOfferItem(open, OWNER_ID, BEFORE_EXPIRY)).toBe(false);
+    });
+
+    test('refuses an expired request', () => {
+      expect(canOfferItem(open, OTHER_ID, AFTER_EXPIRY)).toBe(false);
+    });
+
+    test.each([
+      ['fulfilled', fulfilled],
+      ['deleted', deleted],
+      ['unknown', unknown],
+    ])('refuses a %s request', (_label, request) => {
+      expect(canOfferItem(request, OTHER_ID, BEFORE_EXPIRY)).toBe(false);
     });
   });
 });

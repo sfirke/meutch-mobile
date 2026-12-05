@@ -93,11 +93,19 @@ function RespondForm({ requestId, itemId, draft }: RespondFormProps) {
   const unconfirmed =
     respond.error !== null && isUnconfirmedWriteError(respond.error);
   const dirty = body !== draft.suggested_body;
-  const { onDirtyChange } = guard;
+  const { onDirtyChange, allowLeave } = guard;
 
   useEffect(() => {
     onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
+
+  // The message may already be sent, so there is nothing left to discard:
+  // leaving needs no prompt.
+  useEffect(() => {
+    if (unconfirmed) {
+      allowLeave();
+    }
+  }, [unconfirmed, allowLeave]);
 
   const changeBody = (value: string) => {
     // An unconfirmed send keeps its notice: the message may already be out.

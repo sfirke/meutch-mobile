@@ -293,6 +293,23 @@ describe('<RespondToRequestScreen />', () => {
     expect(postCalls(apiFetch)).toHaveLength(1);
   });
 
+  test('leaves without a discard prompt once a send is unconfirmed', async () => {
+    renderScreen({
+      [`GET ${RESPOND_PATH}`]: buildDraft(),
+      [`POST ${RESPOND_PATH}`]: () => {
+        throw new RequestTimeoutError();
+      },
+    });
+
+    const input = await screen.findByLabelText('Message');
+    fireEvent.changeText(input, `${SUGGESTED} Thanks!`);
+    fireEvent.press(sendButton());
+    await screen.findByTestId('respond-unconfirmed');
+
+    expect(leave().preventDefault).not.toHaveBeenCalled();
+    expect(screen.queryByText('Discard this message?')).toBeNull();
+  });
+
   test('asks before discarding an edited message', async () => {
     renderScreen({ [`GET ${RESPOND_PATH}`]: buildDraft() });
 

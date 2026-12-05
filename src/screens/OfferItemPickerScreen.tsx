@@ -38,6 +38,11 @@ const KIND_OPTIONS: { value: OfferKind; label: string }[] = [
   { value: 'active_giveaways', label: 'Giving away' },
 ];
 
+const EMPTY_TITLES: Record<OfferKind, string> = {
+  lending: "You're not lending anything yet.",
+  active_giveaways: "You're not giving anything away right now.",
+};
+
 const EMPTY_MESSAGES: Record<OfferKind, string> = {
   lending: 'Items you list for lending can be offered here.',
   active_giveaways: "Items you're giving away can be offered here.",
@@ -186,7 +191,7 @@ function OfferItemList({ requestId, searchDebounceMs }: OfferItemListProps) {
         actionLabel="List an item"
         message={EMPTY_MESSAGES[kind]}
         onAction={handleListItem}
-        title="You haven't listed anything yet."
+        title={EMPTY_TITLES[kind]}
       />
     );
   }, [handleClearSearch, handleListItem, kind, searchQuery]);

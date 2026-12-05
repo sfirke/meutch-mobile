@@ -138,7 +138,7 @@ describe('edit request screen', () => {
       'value',
       'For gutter cleaning',
     );
-    expect(screen.getByRole('tab', { name: 'Loan only' })).toBeSelected();
+    expect(screen.getByRole('tab', { name: 'Loan' })).toBeSelected();
     expect(screen.getByRole('tab', { name: 'My circles' })).toBeSelected();
     expect(screen.getByRole('button', { name: 'Save' })).toBeTruthy();
   });

@@ -4,6 +4,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 
 import type { UserSummary } from '../../lib/parse';
 import type { RequestSummary } from '../../lib/requests';
@@ -98,6 +99,37 @@ describe('<RequestOwnerActions />', () => {
     expect(screen.getByRole('button', { name: 'Edit request' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Mark as found' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Delete request' })).toBeTruthy();
+  });
+
+  test('is inset like the detail sections, with equal-height buttons', () => {
+    renderActions();
+
+    expect(
+      StyleSheet.flatten(
+        screen.getByTestId('request-owner-actions').props.style,
+      ),
+    ).toEqual(
+      expect.objectContaining({ marginTop: 16, paddingHorizontal: 16 }),
+    );
+
+    const heights = ['request-edit', 'request-fulfill', 'request-delete'].map(
+      (testID) => {
+        const style = StyleSheet.flatten(
+          screen.getByTestId(testID).props.style,
+        );
+
+        return {
+          minHeight: style.minHeight,
+          paddingVertical: style.paddingVertical,
+        };
+      },
+    );
+    expect(heights[0].minHeight).toBeGreaterThan(0);
+    expect(heights[1]).toEqual(heights[0]);
+    expect(heights[2]).toEqual(heights[0]);
+    expect(
+      StyleSheet.flatten(screen.getByTestId('request-delete').props.style).flex,
+    ).toBeUndefined();
   });
 
   test('an expired open request shows the same buttons', () => {

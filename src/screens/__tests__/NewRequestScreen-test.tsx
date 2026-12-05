@@ -257,6 +257,94 @@ describe('new request screen', () => {
     },
   );
 
+  test('keeps Post request disabled after a timeout, even after an edit', async () => {
+    const { apiFetch } = renderScreen({
+      'POST /requests': () => {
+        throw new RequestTimeoutError();
+      },
+    });
+
+    await fillForm();
+    submit();
+
+    const notice = await screen.findByTestId('request-unconfirmed');
+    expect(
+      within(notice).getByText(
+        "If it isn't there, go back and start a new request.",
+      ),
+    ).toBeTruthy();
+    const button = screen.getByRole('button', { name: 'Post request' });
+    expect(button).toBeDisabled();
+    submit();
+    expect(postBodies(apiFetch)).toHaveLength(1);
+
+    fireEvent.changeText(screen.getByTestId('field-title'), 'Melon ballers');
+    expect(screen.getByTestId('request-unconfirmed')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Post request' })).toBeDisabled();
+    submit();
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(postBodies(apiFetch)).toHaveLength(1);
+  });
+
+  test('leaves without a discard prompt once a post is unconfirmed', async () => {
+    renderScreen({
+      'POST /requests': () => {
+        throw new RequestTimeoutError();
+      },
+    });
+
+    await fillForm();
+    submit();
+    await screen.findByTestId('request-unconfirmed');
+
+    expect(leave().preventDefault).not.toHaveBeenCalled();
+    expect(screen.queryByText('Discard this request?')).toBeNull();
+  });
+
+  test('lets the member resubmit after fixing a 4xx', async () => {
+    let calls = 0;
+    const { apiFetch } = renderScreen({
+      'POST /requests': () => {
+        calls += 1;
+        return calls === 1
+          ? jsonResponse(
+              {
+                error: {
+                  code: 'VALIDATION_ERROR',
+                  message: 'Invalid input.',
+                  details: { title: ['Title is too vague.'] },
+                },
+              },
+              422,
+            )
+          : jsonResponse(CREATED_RESPONSE, 201);
+      },
+    });
+
+    await fillForm();
+    submit();
+    expect(await screen.findByTestId('field-error-title')).toHaveTextContent(
+      'Title is too vague.',
+    );
+    expect(screen.getByRole('button', { name: 'Post request' })).toBeEnabled();
+
+    fireEvent.changeText(
+      screen.getByTestId('field-title'),
+      'Melon baller, small',
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId('field-error-title')).toBeNull(),
+    );
+    submit();
+
+    await waitFor(() =>
+      expect(mockReplace).toHaveBeenCalledWith(`/request/${NEW_ID}`),
+    );
+    expect(postBodies(apiFetch)).toHaveLength(2);
+  });
+
   test('offers a Cancel button in the header', async () => {
     renderScreen();
     await settle();

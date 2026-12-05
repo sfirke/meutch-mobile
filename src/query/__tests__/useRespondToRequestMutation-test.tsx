@@ -2,7 +2,7 @@ import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
-import { isApiError } from '../../lib/api';
+import { isApiError, RequestTimeoutError } from '../../lib/api';
 import { messageKeys, requestKeys } from '../../lib/queryKeys';
 import {
   createTestQueryClient,
@@ -135,5 +135,43 @@ test('does not retry a 500', async () => {
   await waitFor(() => expect(result.current.isError).toBe(true));
   expect(isApiError(error) && error.status).toBe(500);
   expect(authenticatedApiFetch).toHaveBeenCalledTimes(1);
+  // A 5xx is unconfirmed: the message may have been sent.
+  expect(queryClient.getQueryState(INBOX_KEY)?.isInvalidated).toBe(true);
+});
+
+test('a timeout marks messages and the detail stale without refetching', async () => {
+  const { queryClient, authenticatedApiFetch, result, fetches } = setup({
+    [`POST ${RESPOND_PATH}`]: () => {
+      throw new RequestTimeoutError();
+    },
+  });
+
+  await act(async () => {
+    await result.current.mutateAsync('Hello').catch(() => undefined);
+  });
+
+  await waitFor(() => expect(result.current.isError).toBe(true));
+  expect(authenticatedApiFetch).toHaveBeenCalledTimes(1);
+  expect(queryClient.getQueryState(INBOX_KEY)?.isInvalidated).toBe(true);
+  expect(queryClient.getQueryState(DETAIL_KEY)?.isInvalidated).toBe(true);
+  for (const fetch of fetches) {
+    expect(fetch).not.toHaveBeenCalled();
+  }
+});
+
+test('a 4xx leaves messages alone', async () => {
+  const { queryClient, result } = setup({
+    [`POST ${RESPOND_PATH}`]: jsonResponse(
+      { error: { code: 'BAD_REQUEST', message: 'Not open.' } },
+      400,
+    ),
+  });
+
+  await act(async () => {
+    await result.current.mutateAsync('Hello').catch(() => undefined);
+  });
+
+  await waitFor(() => expect(result.current.isError).toBe(true));
   expect(queryClient.getQueryState(INBOX_KEY)?.isInvalidated).toBe(false);
+  expect(queryClient.getQueryState(DETAIL_KEY)?.isInvalidated).toBe(false);
 });

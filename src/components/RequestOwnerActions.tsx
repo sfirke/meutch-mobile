@@ -120,6 +120,7 @@ export function RequestOwnerActions({
               }
               style={({ pressed }) => [
                 styles.button,
+                styles.rowButton,
                 pressed && styles.pressed,
               ]}
               testID="request-edit"
@@ -135,6 +136,7 @@ export function RequestOwnerActions({
               onPress={() => setConfirming('fulfill')}
               style={({ pressed }) => [
                 styles.button,
+                styles.rowButton,
                 styles.primaryButton,
                 pressed && styles.pressed,
               ]}
@@ -194,8 +196,11 @@ export function RequestOwnerActions({
 }
 
 const styles = StyleSheet.create({
+  // The same inset as the detail screen's sections, and the same gap above.
   card: {
     gap: spacing[8],
+    marginTop: spacing[16],
+    paddingHorizontal: spacing[16],
   },
   row: {
     flexDirection: 'row',
@@ -206,11 +211,17 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     borderRadius: radii.sm,
     borderWidth: 1,
-    flex: 1,
     flexDirection: 'row',
     gap: spacing[8],
     justifyContent: 'center',
+    // Shared by all three buttons so Delete matches the row's height.
+    minHeight: 44,
     paddingVertical: spacing[12],
+  },
+  // Only the paired buttons flex; on web a flexed Delete in the column
+  // collapsed to its padding.
+  rowButton: {
+    flex: 1,
   },
   label: {
     color: colors.text,
@@ -225,7 +236,6 @@ const styles = StyleSheet.create({
   },
   deleteButton: {
     borderColor: colors.danger,
-    flex: 0,
   },
   deleteLabel: {
     color: colors.danger,

@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 
@@ -96,3 +96,36 @@ test('does not retry a 500 and keeps the cache', async () => {
   expect(queryClient.getQueryData(DETAIL_KEY)).toEqual({ old: true });
   expect(queryClient.getQueryState(MINE_KEY)?.isInvalidated).toBe(false);
 });
+
+test.each([
+  [404, 'NOT_FOUND', 'Request not found.'],
+  [409, 'CONFLICT', 'This request has already been removed.'],
+])(
+  'a %i refetches the open detail and marks lists stale',
+  async (status, code, message) => {
+    const { queryClient, authenticatedApiFetch, result } = setup({
+      [`DELETE /requests/${REQUEST_ID}`]: jsonResponse(
+        { error: { code, message } },
+        status,
+      ),
+    });
+    // Observed like the mounted detail screen.
+    const detailFetch = jest.fn(async () => ({ refetched: true }));
+    const unsubscribe = new QueryObserver(queryClient, {
+      queryKey: DETAIL_KEY,
+      queryFn: detailFetch,
+    }).subscribe(() => {});
+
+    const error = await act(async () =>
+      result.current.mutateAsync().catch((caught: unknown) => caught),
+    );
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(isApiError(error) && error.message).toBe(message);
+    await waitFor(() => expect(detailFetch).toHaveBeenCalledTimes(1));
+    expect(authenticatedApiFetch).toHaveBeenCalledTimes(1);
+    expect(queryClient.getQueryState(MINE_KEY)?.isInvalidated).toBe(true);
+    expect(queryClient.getQueryState(FEED_KEY)?.isInvalidated).toBe(true);
+    unsubscribe();
+  },
+);

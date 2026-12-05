@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Stack, useRouter } from 'expo-router';
+import { useEffect } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ConfirmDialog } from '../components/ConfirmDialog';
@@ -14,6 +15,9 @@ import { colors, radii, spacing, typography } from '../theme';
 export const REQUEST_UNCONFIRMED_COPY =
   "We couldn't confirm your request was posted. Check My requests before trying again.";
 
+export const REQUEST_UNCONFIRMED_NEXT_STEP =
+  "If it isn't there, go back and start a new request.";
+
 export function NewRequestScreen() {
   const router = useRouter();
   const queryClient = useQueryClient();
@@ -24,6 +28,15 @@ export function NewRequestScreen() {
   // have created it. Say so instead of offering a blind retry.
   const unconfirmed =
     createRequest.isError && isUnconfirmedWriteError(createRequest.error);
+  const { allowLeave } = guard;
+
+  // The request may already be posted, so the form no longer holds unsaved
+  // work: leaving needs no discard prompt.
+  useEffect(() => {
+    if (unconfirmed) {
+      allowLeave();
+    }
+  }, [unconfirmed, allowLeave]);
 
   return (
     <View style={styles.screen}>
@@ -41,6 +54,7 @@ export function NewRequestScreen() {
       {unconfirmed ? (
         <View style={styles.notice} testID="request-unconfirmed">
           <Text style={styles.noticeText}>{REQUEST_UNCONFIRMED_COPY}</Text>
+          <Text style={styles.noticeText}>{REQUEST_UNCONFIRMED_NEXT_STEP}</Text>
           <Pressable
             accessibilityRole="button"
             onPress={() => {
@@ -59,7 +73,13 @@ export function NewRequestScreen() {
 
       <RequestForm
         error={unconfirmed ? null : createRequest.error}
-        onClearError={() => createRequest.reset()}
+        // An unconfirmed post keeps its notice and a disabled submit: it may
+        // already exist, and posting again could duplicate it.
+        onClearError={() => {
+          if (!unconfirmed) {
+            createRequest.reset();
+          }
+        }}
         onDirtyChange={guard.onDirtyChange}
         onSubmit={(input) =>
           createRequest.mutate(input, {
@@ -75,6 +95,7 @@ export function NewRequestScreen() {
           })
         }
         pending={createRequest.isPending}
+        submitDisabled={unconfirmed}
         submitLabel="Post request"
       />
 

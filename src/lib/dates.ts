@@ -105,6 +105,15 @@ export function todayCalendarDate(now: Date = new Date()): string {
 }
 
 /**
+ * Today's UTC date as `YYYY-MM-DD`. Request expiry uses this rather than the
+ * local date because the server validates against its own (UTC) date, and
+ * `isRequestExpired` compares in UTC too. `now` is injectable for tests.
+ */
+export function todayUtcCalendarDate(now: Date = new Date()): string {
+  return now.toISOString().slice(0, 10);
+}
+
+/**
  * `value` plus `days` (negative to go back), via local `Date` arithmetic so
  * month and year boundaries roll over. Throws on an unparseable input.
  */

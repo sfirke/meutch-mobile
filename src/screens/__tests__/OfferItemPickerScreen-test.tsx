@@ -147,12 +147,26 @@ describe('<OfferItemPickerScreen />', () => {
     renderScreen();
 
     expect(
-      await screen.findByText("You haven't listed anything yet."),
+      await screen.findByText("You're not lending anything yet."),
     ).toBeTruthy();
 
     fireEvent.press(screen.getByRole('button', { name: 'List an item' }));
 
     expect(mockPush).toHaveBeenCalledWith('/item/new');
+  });
+
+  test('says nothing is being given away on an empty Giving away tab', async () => {
+    routeItems(() => jsonResponse(buildItemsPage([])));
+
+    renderScreen();
+
+    await screen.findByText("You're not lending anything yet.");
+    fireEvent.press(screen.getByRole('tab', { name: 'Giving away' }));
+
+    expect(
+      await screen.findByText("You're not giving anything away right now."),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'List an item' })).toBeTruthy();
   });
 
   test('searches within the selected kind', async () => {

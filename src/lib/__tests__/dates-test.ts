@@ -8,6 +8,7 @@ import {
   localDateFromCalendarDate,
   parseCalendarDate,
   todayCalendarDate,
+  todayUtcCalendarDate,
 } from '../dates';
 
 /**
@@ -142,6 +143,21 @@ describe('todayCalendarDate', () => {
 
   test('defaults to now', () => {
     expect(todayCalendarDate()).toBe(calendarDateFromLocalDate(new Date()));
+  });
+});
+
+describe('todayUtcCalendarDate', () => {
+  test('reads the UTC date, not the local one', () => {
+    expect(todayUtcCalendarDate(new Date('2026-12-05T23:30:00-08:00'))).toBe(
+      '2026-12-06',
+    );
+    expect(todayUtcCalendarDate(new Date('2026-12-06T00:30:00+09:00'))).toBe(
+      '2026-12-05',
+    );
+  });
+
+  test('defaults to now', () => {
+    expect(todayUtcCalendarDate()).toBe(new Date().toISOString().slice(0, 10));
   });
 });
 

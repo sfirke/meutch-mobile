@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, Text } from 'react-native';
 
 import { ApiError } from '../../lib/api';
+import * as dates from '../../lib/dates';
 import type { RequestSummary, RequestWriteInput } from '../../lib/requests';
 import MockFontAwesome6 from '../../test-utils/mockFontAwesome6';
 import {
@@ -183,7 +184,7 @@ describe('RequestForm', () => {
       /Jul 15, 2026/,
     );
     expect(
-      tab('Do you want to borrow it or keep it?', 'Loan or giveaway'),
+      tab('Do you want to borrow it or keep it?', 'Either'),
     ).toBeSelected();
     expect(tab('Who can see this?', 'Public')).toBeSelected();
     expect(screen.queryByTestId('request-location-hint')).toBeNull();
@@ -263,7 +264,7 @@ describe('RequestForm', () => {
       /Jul 1, 2026/,
     );
     expect(
-      tab('Do you want to borrow it or keep it?', 'Loan or giveaway'),
+      tab('Do you want to borrow it or keep it?', 'Either'),
     ).toBeSelected();
     expect(tab('Who can see this?', 'Public')).toBeSelected();
 
@@ -286,7 +287,7 @@ describe('RequestForm', () => {
       '  Tall ladder ',
     );
     fireEvent.changeText(screen.getByLabelText('More details (optional)'), ' ');
-    selectTab('Do you want to borrow it or keep it?', 'Giveaway only');
+    selectTab('Do you want to borrow it or keep it?', 'Giveaway');
     selectTab('Who can see this?', 'Public');
     fireEvent.press(submitButton());
 
@@ -332,10 +333,10 @@ describe('RequestForm', () => {
     );
     expect(onDirtyChange).not.toHaveBeenCalled();
 
-    selectTab('Do you want to borrow it or keep it?', 'Giveaway only');
+    selectTab('Do you want to borrow it or keep it?', 'Giveaway');
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
-    selectTab('Do you want to borrow it or keep it?', 'Loan only');
+    selectTab('Do you want to borrow it or keep it?', 'Loan');
     expect(onDirtyChange).toHaveBeenLastCalledWith(false);
     expect(onDirtyChange).toHaveBeenCalledTimes(2);
   });
@@ -479,5 +480,37 @@ describe('RequestForm', () => {
 
     expect(picker.props.minimumDate).toEqual(new Date(2026, 5, 15));
     expect(picker.props.maximumDate).toEqual(new Date(2026, 11, 15));
+  });
+
+  test("bounds and the default follow the UTC date, not the device's", async () => {
+    // Late evening west of Greenwich: the server's day has already moved on.
+    const utcToday = jest
+      .spyOn(dates, 'todayUtcCalendarDate')
+      .mockReturnValue('2026-06-16');
+    renderForm();
+    await profileLoaded(true);
+
+    expect(screen.getByTestId('date-field-expires_at')).toHaveTextContent(
+      /Jul 16, 2026/,
+    );
+    fireEvent.press(screen.getByTestId('date-field-expires_at'));
+    const picker = screen.UNSAFE_getByType(DateTimePicker);
+
+    expect(picker.props.minimumDate).toEqual(new Date(2026, 5, 16));
+    expect(picker.props.maximumDate).toEqual(new Date(2026, 11, 16));
+    utcToday.mockRestore();
+  });
+
+  test('submitDisabled keeps submit disabled with a valid title', async () => {
+    const { props } = renderForm({ submitDisabled: true });
+    await profileLoaded(true);
+
+    fireEvent.changeText(
+      screen.getByLabelText('What are you looking for?'),
+      'Ladder',
+    );
+    expect(submitButton()).toBeDisabled();
+    fireEvent.press(submitButton());
+    expect(props.onSubmit).not.toHaveBeenCalled();
   });
 });

@@ -10,6 +10,7 @@ import {
   RequestTimeoutError,
   UnreadableResponseError,
 } from '../api';
+import { SessionExpiredError, SessionRequiredError } from '../session';
 
 function fetchThatHangsUntilAborted() {
   return jest.fn(
@@ -256,5 +257,10 @@ describe('isUnconfirmedWriteError', () => {
         new ApiError({ code: 'BAD_REQUEST', message: 'x', status: 400 }),
       ),
     ).toBe(false);
+  });
+
+  it('treats session errors as never sent', () => {
+    expect(isUnconfirmedWriteError(new SessionExpiredError())).toBe(false);
+    expect(isUnconfirmedWriteError(new SessionRequiredError())).toBe(false);
   });
 });

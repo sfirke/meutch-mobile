@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { useScrollBottomPadding } from '../hooks/useScrollBottomPadding';
-import { todayCalendarDate } from '../lib/dates';
+import { todayUtcCalendarDate } from '../lib/dates';
 import {
   REQUEST_DESCRIPTION_MAX,
   REQUEST_FIELDS,
@@ -45,14 +45,17 @@ export type RequestFormProps = {
   onClearError?: () => void;
   submitLabel: string;
   onDirtyChange?: (dirty: boolean) => void;
+  /** Keeps submit disabled, e.g. while an earlier post is unconfirmed. */
+  submitDisabled?: boolean;
 };
 
-// The web form's choice labels; SEEKING_LABELS ("Seeking a giveaway") are
-// badge copy and too long for three segments.
+// One word each so three segments fit on one line; the question above
+// ("Do you want to borrow it or keep it?") carries the meaning. The web form's
+// longer labels and SEEKING_LABELS' badge copy wrap here.
 const SEEKING_OPTIONS: { value: RequestSeeking; label: string }[] = [
-  { value: 'either', label: 'Loan or giveaway' },
-  { value: 'loan', label: 'Loan only' },
-  { value: 'giveaway', label: 'Giveaway only' },
+  { value: 'either', label: 'Either' },
+  { value: 'loan', label: 'Loan' },
+  { value: 'giveaway', label: 'Giveaway' },
 ];
 
 // Matches the help text below and the web form's choices.
@@ -70,7 +73,7 @@ export function requestToFormValues(
     description: request.description,
     expires_at:
       requestCalendarDate(request) ??
-      requestExpiryBounds(todayCalendarDate()).defaultValue,
+      requestExpiryBounds(todayUtcCalendarDate()).defaultValue,
     seeking: request.seeking ?? 'either',
     visibility: request.visibility ?? 'public',
   };
@@ -132,8 +135,11 @@ export function RequestForm({
   onClearError,
   submitLabel,
   onDirtyChange,
+  submitDisabled: submitDisabledProp = false,
 }: RequestFormProps) {
-  const [bounds] = useState(() => requestExpiryBounds(todayCalendarDate()));
+  // UTC, not the device's date: the server validates expiry against its own
+  // (UTC) date, and isRequestExpired compares in UTC too.
+  const [bounds] = useState(() => requestExpiryBounds(todayUtcCalendarDate()));
   const [initialState] = useState(() =>
     toFormState(bounds.defaultValue, initialValues),
   );
@@ -168,7 +174,8 @@ export function RequestForm({
 
   const validation = readValidationErrors(error, REQUEST_FIELDS);
   const generalMessage = buildGeneralMessage(error, validation);
-  const submitDisabled = pending || input.title.trim() === '';
+  const submitDisabled =
+    submitDisabledProp || pending || input.title.trim() === '';
   // Without a location, circles is the only choice; an edit saved as public
   // can still switch to it.
   const visibilityDisabled =
@@ -280,7 +287,11 @@ export function RequestForm({
           accessibilityRole="button"
           accessibilityState={{ disabled: submitDisabled }}
           disabled={submitDisabled}
-          onPress={() => onSubmit(input)}
+          onPress={() => {
+            if (!submitDisabled) {
+              onSubmit(input);
+            }
+          }}
           style={({ pressed }) => [
             styles.submitButton,
             (submitDisabled || pressed) && styles.disabled,

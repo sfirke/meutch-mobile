@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { isUnconfirmedWriteError } from '../lib/api';
 import type { MessageSummary } from '../lib/messages';
 import { requestKeys } from '../lib/queryKeys';
 import { respondToRequest } from '../lib/requests';
@@ -18,13 +19,23 @@ export function useRespondToRequestMutation(requestId: string, itemId: string) {
     // could send the message twice.
     retry: 0,
     onSuccess: () => {
-      void markMessagesStale(queryClient);
-      // The owner's conversation list on the detail can change.
-      void queryClient.invalidateQueries({
-        queryKey: requestKeys.detail(requestId),
-        exact: true,
-        refetchType: 'none',
-      });
+      markSent();
+    },
+    onError: (error) => {
+      // The message may have been sent even though the reply was lost.
+      if (isUnconfirmedWriteError(error)) {
+        markSent();
+      }
     },
   });
+
+  function markSent() {
+    void markMessagesStale(queryClient);
+    // The owner's conversation list on the detail can change.
+    void queryClient.invalidateQueries({
+      queryKey: requestKeys.detail(requestId),
+      exact: true,
+      refetchType: 'none',
+    });
+  }
 }

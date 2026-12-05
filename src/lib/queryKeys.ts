@@ -160,6 +160,9 @@ export const requestKeys = {
   mine: (filters: MyRequestListFilters) =>
     [...requestKeys.all, 'mine', { status: filters.status }] as const,
   detail: (id: string) => [...requestKeys.all, 'detail', id] as const,
+  // Not under `detail`, so invalidating the detail does not prefix-match it.
+  respondDraft: (requestId: string, itemId: string) =>
+    [...requestKeys.all, 'respond-draft', requestId, itemId] as const,
 };
 
 export const loanKeys = {

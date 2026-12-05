@@ -212,3 +212,14 @@ export class UnreadableResponseError extends Error {
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
+
+/**
+ * True when a failed write may still have reached the server: a timeout, a
+ * dropped connection, a 2xx body the app could not parse, or a 5xx (which a
+ * proxy can return after the backend committed). A 4xx means the server
+ * refused it. Writes without an idempotency token use this to tell the member
+ * to check before trying again rather than resubmitting.
+ */
+export function isUnconfirmedWriteError(error: unknown): boolean {
+  return !isApiError(error) || error.status >= 500;
+}

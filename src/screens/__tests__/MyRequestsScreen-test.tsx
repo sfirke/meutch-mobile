@@ -17,7 +17,13 @@ import { MyRequestsScreen } from '../MyRequestsScreen';
 
 jest.mock('../../session/SessionProvider', () => ({ useSession: jest.fn() }));
 jest.mock('expo-router', () => ({
-  Stack: { Screen: () => null },
+  Stack: {
+    Screen: ({
+      options,
+    }: {
+      options?: { headerRight?: () => React.ReactNode };
+    }) => options?.headerRight?.() ?? null,
+  },
   useFocusEffect: jest.fn(),
   useRouter: jest.fn(),
 }));
@@ -159,8 +165,11 @@ describe('MyRequestsScreen', () => {
     expect(await screen.findByText('No active requests')).toBeTruthy();
     expect(
       screen.getByText(
-        "Things you're looking for show up here while they're open. Post a request on meutch.com.",
+        "Things you're looking for show up here while they're open.",
       ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Create a request' }),
     ).toBeTruthy();
 
     fireEvent.press(screen.getByText('Found'));
@@ -171,7 +180,38 @@ describe('MyRequestsScreen', () => {
         'Requests you marked as found in the last 90 days show up here.',
       ),
     ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Create a request' }),
+    ).toBeNull();
     await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+  });
+
+  test('the empty state button opens the new request form', async () => {
+    const authenticatedApiFetch = jest.fn(async (_path: string) =>
+      requestPage([]),
+    ) as jest.MockedFunction<ApiFetch>;
+
+    renderScreen(authenticatedApiFetch);
+
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'Create a request' }),
+    );
+
+    expect(push).toHaveBeenCalledWith('/request/new');
+  });
+
+  test('the header Create menu offers a request', async () => {
+    const authenticatedApiFetch = jest.fn(async (_path: string) =>
+      requestPage([request()]),
+    ) as jest.MockedFunction<ApiFetch>;
+
+    renderScreen(authenticatedApiFetch);
+    expect(await screen.findByText('Looking for a ladder')).toBeTruthy();
+
+    fireEvent.press(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Create a request' }));
+
+    expect(push).toHaveBeenCalledWith('/request/new');
   });
 
   test('shows offline copy and retries on request', async () => {

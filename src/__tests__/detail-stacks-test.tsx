@@ -161,6 +161,52 @@ describe('detail stacks', () => {
     expect(getPathname()).toBe(`/item/${ITEM_ID}/edit`);
   });
 
+  test('mounts the new request form at /request/new', async () => {
+    mockSession({ status: 'signed-in', user: member });
+
+    const { getPathname } = renderRouter('app', { initialUrl: '/request/new' });
+
+    expect(
+      await screen.findByRole('button', { name: 'Post request' }),
+    ).toBeTruthy();
+    expect(getPathname()).toBe('/request/new');
+  });
+
+  test('mounts the edit screen for a request edit link', async () => {
+    mockSession({ status: 'signed-in', user: member });
+
+    const { getPathname } = renderRouter('app', {
+      initialUrl: `/request/${REQUEST_ID}/edit`,
+    });
+
+    // As above: the empty fetch never returns a request detail payload.
+    expect(await screen.findByLabelText('Loading request')).toBeTruthy();
+    expect(getPathname()).toBe(`/request/${REQUEST_ID}/edit`);
+  });
+
+  test('mounts the item picker for a request offer link', async () => {
+    mockSession({ status: 'signed-in', user: member });
+
+    const { getPathname } = renderRouter('app', {
+      initialUrl: `/request/${REQUEST_ID}/offer`,
+    });
+
+    expect(await screen.findByText('Lending')).toBeTruthy();
+    expect(getPathname()).toBe(`/request/${REQUEST_ID}/offer`);
+  });
+
+  test('mounts the respond screen for a request offer item link', async () => {
+    mockSession({ status: 'signed-in', user: member });
+
+    const { getPathname } = renderRouter('app', {
+      initialUrl: `/request/${REQUEST_ID}/offer/${ITEM_ID}`,
+    });
+
+    // The empty fetch never returns a draft payload.
+    expect(await screen.findByLabelText('Loading message')).toBeTruthy();
+    expect(getPathname()).toBe(`/request/${REQUEST_ID}/offer/${ITEM_ID}`);
+  });
+
   test('mounts the giveaway interests screen for an item interests link', async () => {
     mockSession({ status: 'signed-in', user: member });
 

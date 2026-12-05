@@ -18,12 +18,40 @@ jest.mock('../../session/SessionProvider', () => ({
 }));
 
 const mockPush = jest.fn();
+const mockBack = jest.fn();
+const mockReplace = jest.fn();
+const mockCanGoBack = jest.fn(() => true);
 
 jest.mock('expo-router', () => ({
   Stack: { Screen: jest.fn(() => null) },
+  useFocusEffect: jest.fn(),
   useLocalSearchParams: jest.fn(),
-  useRouter: () => ({ push: mockPush }),
+  useRouter: () => ({
+    push: mockPush,
+    back: mockBack,
+    replace: mockReplace,
+    canGoBack: mockCanGoBack,
+  }),
 }));
+
+// Built separately; a stub that exposes its props is enough here.
+jest.mock('../../components/RequestOwnerActions', () => {
+  const { Pressable, Text } = jest.requireActual('react-native');
+
+  return {
+    RequestOwnerActions: ({
+      onDeleted,
+      viewerId,
+    }: {
+      onDeleted: () => void;
+      viewerId: string;
+    }) => (
+      <Pressable onPress={onDeleted} testID="request-owner-actions">
+        <Text>{`Owner actions for ${viewerId}`}</Text>
+      </Pressable>
+    ),
+  };
+});
 
 jest.mock('@expo/vector-icons/FontAwesome6', () => MockFontAwesome6);
 
@@ -212,6 +240,15 @@ describe('<RequestDetailScreen />', () => {
     expect(mockPush).not.toHaveBeenCalled();
   });
 
+  test('offers one of my items on an open request', async () => {
+    renderScreen();
+
+    fireEvent.press(await screen.findByTestId('request-offer-item'));
+
+    expect(mockPush).toHaveBeenCalledWith(`/request/${REQUEST_ID}/offer`);
+    expect(screen.queryByTestId('request-owner-actions')).toBeNull();
+  });
+
   test('closes messaging on a fulfilled request', async () => {
     renderScreen({
       request: {
@@ -225,6 +262,7 @@ describe('<RequestDetailScreen />', () => {
       screen.getByText('Messaging is closed for this request.'),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Message')).toBeNull();
+    expect(screen.queryByTestId('request-offer-item')).toBeNull();
   });
 
   test('closes messaging once the request has expired', async () => {
@@ -232,6 +270,7 @@ describe('<RequestDetailScreen />', () => {
 
     expect(await screen.findByText('Expired on Mar 1, 2020.')).toBeTruthy();
     expect(screen.queryByLabelText('Message')).toBeNull();
+    expect(screen.queryByTestId('request-offer-item')).toBeNull();
   });
 
   test('shows the owner their conversations instead of a composer', async () => {
@@ -259,6 +298,33 @@ describe('<RequestDetailScreen />', () => {
     );
 
     expect(mockPush).toHaveBeenCalledWith(`/message/${MESSAGE_ID}`);
+  });
+
+  test('shows the owner their actions and no offer button', async () => {
+    renderScreen({ asOwner: true });
+
+    expect(await screen.findByTestId('request-owner-actions')).toBeTruthy();
+    expect(screen.getByText(`Owner actions for ${requester.id}`)).toBeTruthy();
+    expect(screen.queryByTestId('request-offer-item')).toBeNull();
+  });
+
+  test('goes back once the owner deletes the request', async () => {
+    renderScreen({ asOwner: true });
+
+    fireEvent.press(await screen.findByTestId('request-owner-actions'));
+
+    expect(mockBack).toHaveBeenCalled();
+    expect(mockReplace).not.toHaveBeenCalled();
+  });
+
+  test('falls back to the feed after a delete with nothing to go back to', async () => {
+    mockCanGoBack.mockReturnValueOnce(false);
+    renderScreen({ asOwner: true });
+
+    fireEvent.press(await screen.findByTestId('request-owner-actions'));
+
+    expect(mockReplace).toHaveBeenCalledWith('/(tabs)');
+    expect(mockBack).not.toHaveBeenCalled();
   });
 
   test('tells the owner when nobody has messaged yet', async () => {

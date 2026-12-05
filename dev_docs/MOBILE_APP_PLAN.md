@@ -60,7 +60,7 @@ Backend additions the mobile roadmap still needs, each noted on the PR that depe
 
 ## PR Sequence
 
-Status: PRs 1 through 5.6, 7, 8, 9, 10, 11, and 13 are merged. Later PR order is a proposal and can be reshuffled; each later PR lists what it needs from the backend.
+Status: PRs 1 through 5.6 and 7 through 15 are merged, except PR 6 (Android internal distribution), which is not. PR 16 is next. Later PR order is a proposal and can be reshuffled; each later PR lists what it needs from the backend.
 
 ### PR 1: Repo Foundation (merged)
 
@@ -215,7 +215,7 @@ Verification: `npm run verify` (145 suites, 1482 tests). Headless web screenshot
 
 Needs a human: the camera and library avatar flow on a device, an iPhone HEIC photo, the keyboard over the links editor, and the real reset email end to end on staging or production (staging sends no email).
 
-### PR 12: Circle Membership And Admin
+### PR 12: Circle Membership And Admin (merged)
 
 Branch `pr12-circles`. Needs backend [meutch#637](https://github.com/sfirke/meutch/pull/637) for the join request list and `has_location`; without it the admin's join request section shows an error and the edit form omits the saved-location line.
 
@@ -283,7 +283,7 @@ Stacked on 13a. The web app's nav bar gained a Create menu on every page ([meutc
 
 Verification: `npm run verify` (122 suites, 1229 tests). Headless web screenshots of the Feed and Browse headers with the "+", the open Create sheet, and My items.
 
-### PR 14: Loans
+### PR 14: Loans (merged)
 
 Loan detail, My loans, item detail, and the thread banner are read-only in the app today; every loan action is a "do this on meutch.com" note. PR 14 makes them real actions. The seven classic actions (request, approve, deny, cancel, owner cancel, mark returned, extend) already have `/api/v1` endpoints. Loan extension requests are fully built on the web ([meutch#226](https://github.com/sfirke/meutch/issues/226)); only API routes and schema fields are missing, so the backend PR adds those and no migration.
 
@@ -325,7 +325,7 @@ Verification: `npm run verify` (140 suites, 1463 tests). Headless web screenshot
 
 Needs a human: 14b cannot merge until meutch#565 does, and the branch is stacked on 14a. The date picker is a native module (added in 14a), so a new development build is needed before device QA on iOS and Android; the web screenshots cover only the `YYYY-MM-DD` fallback input.
 
-### PR 15: Giveaways
+### PR 15: Giveaways (merged)
 
 Giveaways are read-only in the app today: item detail shows the owner an interest count and status banners, with no actions. Every route PR 15 needs is already in `/api/v1` (interest list, select or change recipient, release to all, confirm handoff, mark given away), so it is mobile-only. Buttons follow the server's `actions` and `claim_status`, and the server's 403, 409, and 400 messages show as returned.
 

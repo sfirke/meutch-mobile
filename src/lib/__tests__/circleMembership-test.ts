@@ -18,6 +18,7 @@ function buildCircle(overrides: Partial<CircleDetail> = {}): CircleDetail {
     has_pending_join_request: false,
     pending_join_request_count: 0,
     distance: null,
+    has_location: null,
     can_view_members: true,
     is_last_member: false,
     pending_join_request: null,
@@ -30,7 +31,7 @@ function buildCircle(overrides: Partial<CircleDetail> = {}): CircleDetail {
 }
 
 describe('describeMembership', () => {
-  test('points an admin at the website for member management', () => {
+  test('offers an admin the leave action', () => {
     const membership = describeMembership(
       buildCircle({ is_member: true, is_admin: true }),
     );
@@ -38,20 +39,20 @@ describe('describeMembership', () => {
     expect(membership).toEqual({
       status: 'admin',
       label: "You're an admin",
-      note: 'Manage members and requests on meutch.com.',
-      action: null,
-      actionLabel: null,
+      note: null,
+      action: 'leave',
+      actionLabel: 'Leave circle',
     });
   });
 
-  test('points a member at the website to leave', () => {
+  test('offers a member the leave action', () => {
     const membership = describeMembership(buildCircle({ is_member: true }));
 
     expect(membership.status).toBe('member');
     expect(membership.label).toBe("You're a member");
-    expect(membership.note).toBe('Leave this circle on meutch.com.');
-    expect(membership.action).toBeNull();
-    expect(membership.actionLabel).toBeNull();
+    expect(membership.note).toBeNull();
+    expect(membership.action).toBe('leave');
+    expect(membership.actionLabel).toBe('Leave circle');
   });
 
   test('offers to cancel a pending request', () => {

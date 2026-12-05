@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   Pressable,
@@ -11,6 +11,11 @@ import {
 } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
+import {
+  JoinRequestsSection,
+  useMemberActions,
+} from '../components/CircleAdminSections';
+import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState } from '../components/ErrorState';
 import { Icon, type IconName } from '../components/Icon';
 import { ImagePlaceholder } from '../components/ImagePlaceholder';
@@ -19,12 +24,19 @@ import { MemberRow } from '../components/MemberRow';
 import { PagingFooter } from '../components/PagingFooter';
 import { QueryStateView } from '../components/QueryStateView';
 import { describeMembership } from '../lib/circleMembership';
+import { GEOCODING_FAILED_NOTICE } from '../lib/circleWrites';
 import type { CircleDetail, CircleType } from '../lib/circles';
-import { describeError, type ErrorCopyOverrides } from '../lib/errorCopy';
+import {
+  describeError,
+  forbiddenMessageOverride,
+  type ErrorCopyOverrides,
+} from '../lib/errorCopy';
 import { isUuid } from '../lib/parse';
 import { useCancelJoinRequestMutation } from '../query/useCancelJoinRequestMutation';
 import { useCircleDetailQuery } from '../query/useCircleDetailQuery';
 import { useJoinCircleMutation } from '../query/useJoinCircleMutation';
+import { useLeaveCircleMutation } from '../query/useLeaveCircleMutation';
+import { useSession } from '../session/SessionProvider';
 import { colors, radii, spacing, typography } from '../theme';
 
 const DEFAULT_TITLE = 'Circle';
@@ -43,6 +55,31 @@ const ERROR_OVERRIDES: ErrorCopyOverrides = {
 };
 
 const HIDDEN_MEMBERS_COPY = "Join to see who's here";
+
+const GEOCODING_FAILED_COPY =
+  "Your circle was created, but we couldn't find that address. Edit the circle to try again.";
+
+function describeLeave(circle: CircleDetail): {
+  title: string;
+  message: string;
+  confirmLabel: string;
+} {
+  if (circle.is_last_member) {
+    return {
+      title: 'Leave and delete this circle?',
+      message: "You're the last member, so leaving deletes the circle.",
+      confirmLabel: 'Leave and delete',
+    };
+  }
+
+  return {
+    title: 'Leave this circle?',
+    message: circle.is_admin
+      ? "You'll stop seeing items shared only with this circle. If you're the only admin, the longest-standing member becomes one."
+      : "You'll stop seeing items shared only with this circle.",
+    confirmLabel: 'Leave',
+  };
+}
 
 const TYPE_CHIP_META: Record<CircleType, { label: string; icon: IconName }> = {
   open: { label: 'Open', icon: 'members' },
@@ -65,10 +102,14 @@ type MembershipBlockProps = {
 };
 
 function MembershipBlock({ circle }: MembershipBlockProps) {
+  const router = useRouter();
   const membership = describeMembership(circle);
   const join = useJoinCircleMutation(circle.id);
   const cancel = useCancelJoinRequestMutation(circle.id);
+  const leave = useLeaveCircleMutation(circle.id);
+  const [isLeaveOpen, setIsLeaveOpen] = useState(false);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const leaveCopy = describeLeave(circle);
   const [message, setMessage] = useState('');
 
   const isBusy = join.isPending || cancel.isPending;
@@ -105,7 +146,26 @@ function MembershipBlock({ circle }: MembershipBlockProps) {
 
     if (membership.action === 'cancel') {
       cancel.mutate();
+      return;
     }
+
+    if (membership.action === 'leave') {
+      leave.reset();
+      setIsLeaveOpen(true);
+    }
+  };
+
+  const handleLeave = () => {
+    leave.mutate(undefined, {
+      onSuccess: () => {
+        setIsLeaveOpen(false);
+        if (router.canGoBack()) {
+          router.back();
+        } else {
+          router.replace('/circles');
+        }
+      },
+    });
   };
 
   const handleSendRequest = () => {
@@ -130,12 +190,22 @@ function MembershipBlock({ circle }: MembershipBlockProps) {
           disabled={isBusy}
           onPress={handlePrimaryPress}
           style={({ pressed }) => [
-            styles.actionButton,
+            membership.action === 'leave'
+              ? styles.secondaryButton
+              : styles.actionButton,
             (isBusy || pressed) && styles.pressed,
           ]}
           testID="membership-action"
         >
-          <Text style={styles.actionButtonLabel}>{primaryLabel}</Text>
+          <Text
+            style={
+              membership.action === 'leave'
+                ? styles.leaveLabel
+                : styles.actionButtonLabel
+            }
+          >
+            {primaryLabel}
+          </Text>
         </Pressable>
       ) : null}
 
@@ -195,6 +265,25 @@ function MembershipBlock({ circle }: MembershipBlockProps) {
           {confirmation}
         </Text>
       ) : null}
+
+      <ConfirmDialog
+        cancelLabel="Stay"
+        confirmLabel={leaveCopy.confirmLabel}
+        destructive
+        error={
+          leave.isError
+            ? describeError(leave.error, forbiddenMessageOverride(leave.error))
+                .message
+            : null
+        }
+        message={leaveCopy.message}
+        onCancel={() => setIsLeaveOpen(false)}
+        onConfirm={handleLeave}
+        pending={leave.isPending}
+        pendingLabel="Leaving..."
+        title={leaveCopy.title}
+        visible={isLeaveOpen}
+      />
     </View>
   );
 }
@@ -212,6 +301,8 @@ type MembersSectionProps = {
 };
 
 function MembersSection({ circle, paging }: MembersSectionProps) {
+  const { user } = useSession();
+  const memberActions = useMemberActions(circle.id);
   const showFooter = paging.isFetchingNextPage || paging.hasError;
 
   if (!circle.can_view_members) {
@@ -231,8 +322,17 @@ function MembersSection({ circle, paging }: MembersSectionProps) {
     <View style={styles.section}>
       <Text style={styles.sectionLabel}>Members</Text>
       {circle.members.map((member) => (
-        <MemberRow key={member.user.id} member={member} />
+        <MemberRow
+          key={member.user.id}
+          member={member}
+          onOpenActions={
+            circle.is_admin && member.user.id !== user?.id
+              ? () => memberActions.open(member)
+              : undefined
+          }
+        />
       ))}
+      {memberActions.elements}
       {circle.members_total > circle.members.length ? (
         <Text style={styles.membersFooter}>
           {`Showing ${circle.members.length} of ${circle.members_total} members`}
@@ -264,6 +364,7 @@ function MembersSection({ circle, paging }: MembersSectionProps) {
 
 type CircleDetailBodyProps = {
   circle: CircleDetail;
+  notice: string | null;
   isRefreshing: boolean;
   membersPaging: MembersPaging;
   onRefresh: () => void;
@@ -271,6 +372,7 @@ type CircleDetailBodyProps = {
 
 function CircleDetailBody({
   circle,
+  notice,
   isRefreshing,
   membersPaging,
   onRefresh,
@@ -346,15 +448,24 @@ function CircleDetailBody({
         ) : null}
       </View>
 
+      {notice ? (
+        <Text style={styles.notice} testID="circle-notice">
+          {notice}
+        </Text>
+      ) : null}
       <MembershipBlock circle={circle} />
+      <JoinRequestsSection circle={circle} />
       <MembersSection circle={circle} paging={membersPaging} />
     </KeyboardAwareScrollView>
   );
 }
 
 export function CircleDetailScreen() {
-  const params = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const params = useLocalSearchParams<{ id: string; notice?: string }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const notice =
+    params.notice === GEOCODING_FAILED_NOTICE ? GEOCODING_FAILED_COPY : null;
   const {
     circle,
     error,
@@ -379,7 +490,24 @@ export function CircleDetailScreen() {
 
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: circle?.name ?? DEFAULT_TITLE }} />
+      <Stack.Screen
+        options={{
+          title: circle?.name ?? DEFAULT_TITLE,
+          headerRight: circle?.is_admin
+            ? () => (
+                <Pressable
+                  accessibilityLabel="Edit circle"
+                  accessibilityRole="button"
+                  hitSlop={spacing[8]}
+                  onPress={() => router.push(`/circle/${circle.id}/edit`)}
+                  testID="edit-circle"
+                >
+                  <Icon color={colors.primaryDark} name="pen" size={18} />
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
 
       <QueryStateView
         error={error}
@@ -396,6 +524,7 @@ export function CircleDetailScreen() {
           <CircleDetailBody
             circle={circle}
             isRefreshing={isRefetching}
+            notice={notice}
             membersPaging={{
               hasNextPage,
               hasError: isFetchNextPageError,
@@ -505,6 +634,10 @@ const styles = StyleSheet.create({
     padding: spacing[12],
     textAlignVertical: 'top',
   },
+  leaveLabel: {
+    color: colors.danger,
+    ...typography.buttonSmall,
+  },
   meta: {
     color: colors.secondary,
     ...typography.itemMeta,
@@ -517,6 +650,12 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     ...typography.value,
+  },
+  notice: {
+    color: colors.errorText,
+    marginHorizontal: spacing[16],
+    marginTop: spacing[16],
+    ...typography.itemMeta,
   },
   pressed: {
     opacity: 0.7,

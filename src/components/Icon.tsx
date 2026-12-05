@@ -38,7 +38,8 @@ export type IconName =
   | 'pen'
   | 'trash'
   | 'crop'
-  | 'warning';
+  | 'warning'
+  | 'more';
 
 /**
  * FontAwesome 6 Free solid glyph names. Covered by Icon-test.tsx, which
@@ -81,6 +82,7 @@ export const ICON_GLYPHS: Record<IconName, string> = {
   trash: 'trash',
   crop: 'crop-simple',
   warning: 'triangle-exclamation',
+  more: 'ellipsis',
 };
 
 export type IconProps = {

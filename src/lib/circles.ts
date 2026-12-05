@@ -86,6 +86,8 @@ export type PendingJoinRequest = {
 };
 
 export type CircleDetail = CircleSummary & {
+  /** `null` when the server does not say (older backends). */
+  has_location: boolean | null;
   can_view_members: boolean;
   is_last_member: boolean;
   pending_join_request: PendingJoinRequest | null;
@@ -247,6 +249,7 @@ export function parseCircleDetail(value: unknown): CircleDetail {
   const summary = parseCircleSummary(value);
   const {
     can_view_members: canViewMembers,
+    has_location: hasLocation,
     is_last_member: isLastMember,
     members,
     members_page: membersPage,
@@ -267,6 +270,7 @@ export function parseCircleDetail(value: unknown): CircleDetail {
 
   return {
     ...summary,
+    has_location: typeof hasLocation === 'boolean' ? hasLocation : null,
     can_view_members: canViewMembers,
     is_last_member: isLastMember,
     pending_join_request:
@@ -446,4 +450,62 @@ export async function cancelJoinRequest(
   }
 
   return { canceled: payload.canceled };
+}
+
+export type CircleJoinRequest = PendingJoinRequest & {
+  user: UserSummary;
+};
+
+export type CircleJoinRequestPage = {
+  join_requests: CircleJoinRequest[];
+  pagination: Pagination;
+};
+
+export type FetchCircleJoinRequestsOptions = {
+  page: number;
+  signal?: AbortSignal;
+};
+
+const INVALID_JOIN_REQUESTS = 'Invalid join requests payload.';
+
+function parseCircleJoinRequest(value: unknown): CircleJoinRequest {
+  if (!isObject(value)) {
+    throw new Error(INVALID_JOIN_REQUESTS);
+  }
+
+  return {
+    ...parsePendingJoinRequest(value),
+    user: parseUserSummary(value.user, INVALID_JOIN_REQUESTS),
+  };
+}
+
+export function parseCircleJoinRequestPage(
+  value: unknown,
+): CircleJoinRequestPage {
+  if (!isObject(value)) {
+    throw new Error(INVALID_JOIN_REQUESTS);
+  }
+
+  return {
+    join_requests: parseArray(value.join_requests, INVALID_JOIN_REQUESTS).map(
+      parseCircleJoinRequest,
+    ),
+    pagination: parsePagination(value.pagination),
+  };
+}
+
+/** Pending join requests, oldest first. Admins only; others get a 403. */
+export async function fetchCircleJoinRequests(
+  fetchImpl: ApiFetch,
+  id: string,
+  options: FetchCircleJoinRequestsOptions,
+): Promise<CircleJoinRequestPage> {
+  const params: QueryParam[] =
+    options.page > 1 ? [['page', String(options.page)]] : [];
+  const response = await fetchImpl(
+    `/circles/${encodeURIComponent(id)}/join-requests${buildQueryString(params)}`,
+    { signal: options.signal },
+  );
+
+  return parseCircleJoinRequestPage(await readJsonOrThrow<unknown>(response));
 }

@@ -151,6 +151,8 @@ export const circleKeys = {
       },
     ] as const,
   detail: (id: string) => [...circleKeys.all, 'detail', id] as const,
+  joinRequests: (id: string) =>
+    [...circleKeys.all, 'join-requests', id] as const,
 };
 
 export const requestKeys = {

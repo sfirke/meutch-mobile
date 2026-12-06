@@ -1,4 +1,4 @@
-import type { InfiniteData } from '@tanstack/react-query';
+import type { InfiniteData, QueryClient } from '@tanstack/react-query';
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 
 import type { ApiFetch } from '../../lib/api';
@@ -18,8 +18,12 @@ jest.mock('../../session/SessionProvider', () => ({
 }));
 
 const mockPush = jest.fn();
+const mockSetParams = jest.fn();
+let mockParams: { view?: string } = {};
 
 jest.mock('expo-router', () => ({
+  useLocalSearchParams: () => mockParams,
+  useNavigation: () => ({ setParams: mockSetParams }),
   useRouter: () => ({ push: mockPush }),
 }));
 
@@ -79,6 +83,15 @@ function buildCirclesPage(
 
 const apiFetch = jest.fn<Promise<Response>, [string, RequestInit?]>();
 
+// Discover's onboarding header reads these two on its own; by default the
+// member already has a circle, so it shows no recommendations.
+const HAS_CIRCLES_PATH = '/circles?membership=mine&per_page=1';
+const RECOMMENDATIONS_PREFIX = '/circles/recommendations';
+
+function isOnboardingPath(path: string): boolean {
+  return path === HAS_CIRCLES_PATH || path.startsWith(RECOMMENDATIONS_PREFIX);
+}
+
 function routeCircles(
   handler: (path: string) => Response | Promise<Response>,
   profile: typeof defaultProfileFixture = defaultProfileFixture,
@@ -86,6 +99,14 @@ function routeCircles(
   apiFetch.mockImplementation(async (path) => {
     if (path.startsWith('/me/profile')) {
       return jsonResponse({ user: profile });
+    }
+
+    if (path === HAS_CIRCLES_PATH) {
+      return jsonResponse(buildCirclesPage([oakStreet]));
+    }
+
+    if (path.startsWith(RECOMMENDATIONS_PREFIX)) {
+      return jsonResponse({ recommendations: [] });
     }
 
     if (!path.startsWith('/circles')) {
@@ -96,10 +117,21 @@ function routeCircles(
   });
 }
 
+// Discover's onboarding header asks the probe on its own; tests that end
+// right after switching to Discover wait for it so it settles inside act.
+async function settleDiscoverProbe(queryClient: QueryClient) {
+  await waitFor(() =>
+    expect(queryClient.getQueryState(circleKeys.hasAny())?.status).toBe(
+      'success',
+    ),
+  );
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+}
+
 function requestedPaths(): string[] {
   return apiFetch.mock.calls
     .map(([path]) => path)
-    .filter((path) => path !== '/me/profile');
+    .filter((path) => path !== '/me/profile' && !isOnboardingPath(path));
 }
 
 const locatedProfile = { ...defaultProfileFixture, has_location: true };
@@ -156,6 +188,7 @@ function scrollToEnd() {
 describe('<CirclesScreen />', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockParams = {};
     mockSession({ authenticatedApiFetch: apiFetch as unknown as ApiFetch });
   });
 
@@ -234,7 +267,7 @@ describe('<CirclesScreen />', () => {
   test('offers Create a circle on My circles only', async () => {
     routeCircles(() => jsonResponse(buildCirclesPage([oakStreet])));
 
-    renderCircles();
+    const { queryClient } = renderCircles();
 
     expect(await screen.findByText('Oak Street Tool Library')).toBeTruthy();
     fireEvent.press(screen.getByTestId('create-circle'));
@@ -245,6 +278,7 @@ describe('<CirclesScreen />', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('create-circle')).toBeNull(),
     );
+    await settleDiscoverProbe(queryClient);
   });
 
   test('shows the no-matches state for a search, and Clear search restores the list', async () => {
@@ -407,7 +441,7 @@ describe('<CirclesScreen />', () => {
   test('offers a distance picker only on Discover', async () => {
     routeCircles(() => jsonResponse(buildCirclesPage([maple])));
 
-    renderCircles();
+    const { queryClient } = renderCircles();
     expect(await screen.findByText('Maple Court Neighbours')).toBeTruthy();
     expect(screen.queryByTestId('circles-radius-button')).toBeNull();
 
@@ -419,6 +453,7 @@ describe('<CirclesScreen />', () => {
     expect(
       screen.queryByText('A distance hides circles that have no location.'),
     ).toBeNull();
+    await settleDiscoverProbe(queryClient);
   });
 
   test('disables distances when the member has no location', async () => {
@@ -677,5 +712,348 @@ describe('<CirclesScreen />', () => {
     fireEvent.press(card);
 
     expect(mockPush).toHaveBeenCalledWith(`/circle/${OAK_ID}`);
+  });
+});
+
+describe('<CirclesScreen /> Discover onboarding', () => {
+  const BIRCH_ID = 'a4444444-4444-4444-8444-444444444444';
+  const birch = buildCircle(BIRCH_ID, 'Birch Lane Swap');
+  const DISCOVER_PATH = '/circles?membership=discoverable&page=1';
+  const RECOMMENDATIONS_PATH = '/circles/recommendations?limit=4';
+
+  const recommendations = [
+    {
+      circle: { ...riverside, is_regional: true, regional_radius_miles: 10 },
+      join_label: 'Join circle',
+      activity_text: '5 items shared this month',
+    },
+    {
+      circle: {
+        ...maple,
+        circle_type: 'closed',
+        requires_join_approval: true,
+      },
+      join_label: 'Request to join',
+      activity_text: null,
+    },
+    {
+      circle: oakStreet,
+      join_label: 'Join circle',
+      activity_text: '2 new members this week',
+    },
+  ];
+
+  type OnboardingOptions = {
+    circlesTotal?: number;
+    profile?: typeof defaultProfileFixture;
+    recommendationsResponse?: () => Response;
+  };
+
+  function routeOnboarding({
+    circlesTotal = 0,
+    profile = defaultProfileFixture,
+    recommendationsResponse = () => jsonResponse({ recommendations }),
+  }: OnboardingOptions = {}) {
+    apiFetch.mockImplementation(async (path, init) => {
+      const method = init?.method ?? 'GET';
+
+      if (path.startsWith('/me/profile')) {
+        return jsonResponse({ user: profile });
+      }
+
+      if (path === HAS_CIRCLES_PATH) {
+        return jsonResponse(
+          buildCirclesPage([], { total: circlesTotal, pages: circlesTotal }),
+        );
+      }
+
+      if (path === RECOMMENDATIONS_PATH) {
+        return recommendationsResponse();
+      }
+
+      if (method === 'POST' && path === `/circles/${RIVER_ID}/join`) {
+        return jsonResponse({
+          membership_status: 'member',
+          join_request: null,
+        });
+      }
+
+      if (path.startsWith('/circles?membership=')) {
+        return jsonResponse(buildCirclesPage([birch]));
+      }
+
+      throw new Error(`Unexpected request: ${method} ${path}`);
+    });
+  }
+
+  function renderDiscover() {
+    mockParams = { view: 'discover' };
+
+    return renderCircles();
+  }
+
+  function writes() {
+    return apiFetch.mock.calls.filter(
+      ([, init]) => (init?.method ?? 'GET') !== 'GET',
+    );
+  }
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockParams = {};
+    mockSession({ authenticatedApiFetch: apiFetch as unknown as ApiFetch });
+  });
+
+  test('opens on Discover from the view param and clears it', async () => {
+    routeOnboarding({ circlesTotal: 1 });
+
+    renderDiscover();
+
+    expect(await screen.findByText('Birch Lane Swap')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: 'Discover' })).toBeSelected();
+    expect(mockSetParams).toHaveBeenCalledWith({ view: undefined });
+    expect(apiFetch.mock.calls.map(([path]) => path)).toContain(DISCOVER_PATH);
+  });
+
+  test('shows recommendations to a member with no circles', async () => {
+    routeOnboarding();
+
+    renderDiscover();
+
+    expect(await screen.findByText('Recommended for you')).toBeTruthy();
+
+    // The first is featured; the rest follow in the server's order.
+    const featured = screen.getByTestId(`recommendation-${RIVER_ID}`);
+    expect(featured).toHaveTextContent(/Riverside Makers/);
+    expect(featured).toHaveTextContent(/5 items shared this month/);
+    expect(featured).toHaveTextContent(/Regional/);
+    expect(
+      screen
+        .getAllByTestId(/^recommendation-a/)
+        .map((node) => node.props.testID),
+    ).toEqual([
+      `recommendation-${RIVER_ID}`,
+      `recommendation-${MAPLE_ID}`,
+      `recommendation-${OAK_ID}`,
+    ]);
+    expect(screen.getAllByTestId('regional-badge')).toHaveLength(1);
+    expect(screen.getByText('2 new members this week')).toBeTruthy();
+    expect(
+      screen.getByTestId(`recommendation-join-${MAPLE_ID}`),
+    ).toHaveTextContent('Request to join');
+    // The list itself still renders below.
+    expect(screen.getByText('Birch Lane Swap')).toBeTruthy();
+  });
+
+  test('Join joins an open circle, then opens it', async () => {
+    routeOnboarding();
+
+    renderDiscover();
+
+    fireEvent.press(
+      await screen.findByTestId(`recommendation-join-${RIVER_ID}`),
+    );
+
+    await waitFor(() =>
+      expect(mockPush).toHaveBeenCalledWith(`/circle/${RIVER_ID}`),
+    );
+    expect(writes().map(([path]) => path)).toEqual([
+      `/circles/${RIVER_ID}/join`,
+    ]);
+  });
+
+  test('Request to join opens the closed circle instead of joining', async () => {
+    routeOnboarding();
+
+    renderDiscover();
+
+    fireEvent.press(
+      await screen.findByTestId(`recommendation-join-${MAPLE_ID}`),
+    );
+
+    expect(mockPush).toHaveBeenCalledWith(`/circle/${MAPLE_ID}?intent=request`);
+    expect(writes()).toHaveLength(0);
+  });
+
+  test('a circle with a pending request says so and opens without a message box', async () => {
+    routeOnboarding({
+      recommendationsResponse: () =>
+        jsonResponse({
+          recommendations: recommendations.map((recommendation) =>
+            recommendation.circle.id === MAPLE_ID
+              ? {
+                  ...recommendation,
+                  circle: {
+                    ...recommendation.circle,
+                    has_pending_join_request: true,
+                  },
+                }
+              : recommendation,
+          ),
+        }),
+    });
+
+    renderDiscover();
+
+    const button = await screen.findByTestId(`recommendation-join-${MAPLE_ID}`);
+    expect(button).toHaveTextContent('Request pending');
+    expect(
+      screen.getByRole('button', {
+        name: 'Request pending: Maple Court Neighbours',
+      }),
+    ).toBeTruthy();
+
+    fireEvent.press(button);
+
+    expect(mockPush).toHaveBeenCalledWith(`/circle/${MAPLE_ID}`);
+    expect(writes()).toHaveLength(0);
+  });
+
+  test('tapping a recommended circle opens it', async () => {
+    routeOnboarding();
+
+    renderDiscover();
+
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'Riverside Makers' }),
+    );
+
+    expect(mockPush).toHaveBeenCalledWith(`/circle/${RIVER_ID}`);
+  });
+
+  test('asks for no recommendations once the member is in a circle', async () => {
+    routeOnboarding({ circlesTotal: 2 });
+
+    renderDiscover();
+
+    expect(await screen.findByText('Birch Lane Swap')).toBeTruthy();
+    await waitFor(() =>
+      expect(apiFetch.mock.calls.map(([path]) => path)).toContain(
+        HAS_CIRCLES_PATH,
+      ),
+    );
+    expect(screen.queryByText('Recommended for you')).toBeNull();
+    expect(apiFetch.mock.calls.map(([path]) => path)).not.toContain(
+      RECOMMENDATIONS_PATH,
+    );
+  });
+
+  test('a failed recommendations read is quiet and leaves the list', async () => {
+    routeOnboarding({
+      recommendationsResponse: () =>
+        jsonResponse(
+          {
+            error: {
+              code: 'RATE_LIMIT_EXCEEDED',
+              message: 'Too many requests.',
+            },
+          },
+          429,
+        ),
+    });
+
+    renderDiscover();
+
+    expect(await screen.findByTestId('recommendations-error')).toBeTruthy();
+    expect(screen.getByText('Birch Lane Swap')).toBeTruthy();
+    expect(screen.queryByText('Recommended for you')).toBeNull();
+  });
+
+  test('shows the location hint only without a location', async () => {
+    routeOnboarding();
+
+    renderDiscover();
+
+    fireEvent.press(await screen.findByTestId('discover-location-hint'));
+
+    expect(screen.getByText('Set your location')).toBeTruthy();
+    expect(mockPush).toHaveBeenCalledWith('/profile/location');
+  });
+
+  test('hides the location hint for a member with a location', async () => {
+    routeOnboarding({ profile: locatedProfile });
+
+    renderDiscover();
+
+    expect(await screen.findByText('Recommended for you')).toBeTruthy();
+    await waitFor(() =>
+      expect(apiFetch.mock.calls.map(([path]) => path)).toContain(
+        '/me/profile',
+      ),
+    );
+    expect(screen.queryByTestId('discover-location-hint')).toBeNull();
+  });
+
+  test('keeps the onboarding header above an empty Discover list', async () => {
+    routeOnboarding();
+    const base = apiFetch.getMockImplementation();
+    apiFetch.mockImplementation(async (path, init) =>
+      path === DISCOVER_PATH
+        ? jsonResponse(buildCirclesPage([]))
+        : base!(path, init),
+    );
+
+    renderDiscover();
+
+    expect(await screen.findByText('No circles to show')).toBeTruthy();
+    expect(screen.getByText('Have a circle ID?')).toBeTruthy();
+    expect(await screen.findByText('Recommended for you')).toBeTruthy();
+  });
+
+  describe('circle ID sheet', () => {
+    async function openSheet() {
+      routeOnboarding({ circlesTotal: 1 });
+      renderDiscover();
+      fireEvent.press(await screen.findByText('Have a circle ID?'));
+      expect(screen.getByTestId('circle-id-sheet')).toBeTruthy();
+    }
+
+    test('opens a valid ID, trimmed and lowercased', async () => {
+      await openSheet();
+      const requestsBefore = apiFetch.mock.calls.length;
+
+      fireEvent.changeText(
+        screen.getByLabelText('Circle ID'),
+        '  A4444444-4444-4444-8444-44444444ABCD \n',
+      );
+      fireEvent.press(screen.getByTestId('circle-id-submit'));
+
+      expect(mockPush).toHaveBeenCalledWith(
+        '/circle/a4444444-4444-4444-8444-44444444abcd',
+      );
+      expect(screen.queryByTestId('circle-id-sheet')).toBeNull();
+      expect(apiFetch.mock.calls).toHaveLength(requestsBefore);
+    });
+
+    test('rejects anything else inline, without a request', async () => {
+      await openSheet();
+      const requestsBefore = apiFetch.mock.calls.length;
+
+      fireEvent.changeText(screen.getByLabelText('Circle ID'), 'oak-street');
+      fireEvent.press(screen.getByTestId('circle-id-submit'));
+
+      expect(
+        screen.getByText(/That doesn't look like a circle ID/),
+      ).toBeTruthy();
+      expect(mockPush).not.toHaveBeenCalled();
+      expect(apiFetch.mock.calls).toHaveLength(requestsBefore);
+
+      // Typing again clears the error.
+      fireEvent.changeText(screen.getByLabelText('Circle ID'), 'oak');
+      expect(
+        screen.queryByText(/That doesn't look like a circle ID/),
+      ).toBeNull();
+    });
+
+    test('Cancel closes the sheet and a reopened sheet starts empty', async () => {
+      await openSheet();
+
+      fireEvent.changeText(screen.getByLabelText('Circle ID'), 'draft');
+      fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+      expect(screen.queryByTestId('circle-id-sheet')).toBeNull();
+
+      fireEvent.press(screen.getByText('Have a circle ID?'));
+      expect(screen.getByLabelText('Circle ID').props.value).toBe('');
+    });
   });
 });

@@ -55,6 +55,18 @@ export function describeMembership(circle: CircleDetail): Membership {
     };
   }
 
+  // A signed-in non-member who has a secret circle's link sees its detail
+  // (without members) and may ask to join; an admin approves every request.
+  if (circle.circle_type === 'secret') {
+    return {
+      status: 'can_request',
+      label: 'Secret circle',
+      note: 'An admin reviews every join request.',
+      action: 'request',
+      actionLabel: 'Request to join',
+    };
+  }
+
   if (circle.circle_type === 'closed' || circle.requires_join_approval) {
     return {
       status: 'can_request',
@@ -65,8 +77,7 @@ export function describeMembership(circle: CircleDetail): Membership {
     };
   }
 
-  // A secret circle answers 404 for a non-member, so only an unknown
-  // circle_type reaches this branch.
+  // Only an unknown circle_type that does not require approval reaches here.
   return {
     status: 'none',
     label: 'Not a member',

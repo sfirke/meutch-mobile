@@ -59,3 +59,14 @@ export function buildApiUrl(path: string): string {
 
   return `${runtimeConfig.apiBaseUrl}${normalizedPath}`;
 }
+
+// The API is served under `/api/v1` on the web app's origin.
+const API_PATH_SUFFIX = /\/api\/v1$/;
+
+/** A URL on the Meutch website for the configured environment, e.g. its Terms page. */
+export function buildWebUrl(path: string): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const webBaseUrl = runtimeConfig.apiBaseUrl.replace(API_PATH_SUFFIX, '');
+
+  return `${webBaseUrl}${normalizedPath}`;
+}

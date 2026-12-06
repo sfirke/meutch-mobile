@@ -1,6 +1,6 @@
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
+import { useLocalSearchParams, useNavigation, useRouter } from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -13,6 +13,9 @@ import {
 } from 'react-native';
 
 import { CircleCard } from '../components/CircleCard';
+import { CircleIdSheet } from '../components/CircleIdSheet';
+import type { OpenCircleOptions } from '../components/CircleRecommendationCard';
+import { DiscoverHeader } from '../components/DiscoverHeader';
 import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { OptionSheet } from '../components/OptionSheet';
@@ -32,6 +35,9 @@ import { useProfileQuery } from '../query/useProfileQuery';
 import { colors, spacing, typography } from '../theme';
 
 export const SEARCH_DEBOUNCE_MS = 350;
+
+/** `/circles?view=discover` opens (or switches to) the Discover list. */
+export const DISCOVER_VIEW_PARAM = 'discover';
 
 export type CirclesScreenProps = {
   /** Overridable so tests need not wait out the real debounce. */
@@ -65,6 +71,11 @@ function toRadiusOption(radius: number | undefined): RadiusOption {
   return radius === undefined ? 'any' : (String(radius) as RadiusOption);
 }
 
+// Only the call this screen makes; the route's params are its search params.
+type CirclesNavigation = {
+  setParams: (params: { view?: string }) => void;
+};
+
 function keyExtractor(circle: CircleSummary): string {
   return circle.id;
 }
@@ -73,8 +84,14 @@ export function CirclesScreen({
   searchDebounceMs = SEARCH_DEBOUNCE_MS,
 }: CirclesScreenProps = {}) {
   const router = useRouter();
+  const navigation = useNavigation<CirclesNavigation>();
   const queryClient = useQueryClient();
-  const [membership, setMembership] = useState<CircleMembership>('mine');
+  const { view } = useLocalSearchParams<{ view?: string }>();
+  const opensDiscover = view === DISCOVER_VIEW_PARAM;
+  const [membership, setMembership] = useState<CircleMembership>(
+    opensDiscover ? 'discoverable' : 'mine',
+  );
+  const [isCircleIdSheetOpen, setIsCircleIdSheetOpen] = useState(false);
   const [searchText, setSearchText] = useState('');
   const [radius, setRadius] = useState<number | undefined>(undefined);
   const [isRadiusSheetOpen, setIsRadiusSheetOpen] = useState(false);
@@ -137,6 +154,27 @@ export function CirclesScreen({
     setRadius(toRadius(option));
   }, []);
 
+  // A new `view=discover` (a link while the tab is already mounted) switches
+  // the list during render rather than in an effect.
+  const [seenView, setSeenView] = useState(view);
+
+  if (view !== seenView) {
+    setSeenView(view);
+
+    if (opensDiscover) {
+      setMembership('discoverable');
+    }
+  }
+
+  // Cleared once read, so a later link with the same param still switches
+  // back to Discover after the member has picked My circles. The screen's own
+  // navigation, unlike the global router, can do this during a cold deep link.
+  useEffect(() => {
+    if (opensDiscover) {
+      navigation.setParams({ view: undefined });
+    }
+  }, [navigation, opensDiscover]);
+
   const handleCreate = useCallback(() => {
     router.push('/circle/new');
   }, [router]);
@@ -150,6 +188,57 @@ export function CirclesScreen({
       router.push(`/circle/${circle.id}`);
     },
     [router],
+  );
+
+  const handleOpenRecommended = useCallback(
+    (circle: CircleSummary, options?: OpenCircleOptions) => {
+      router.push(
+        options?.requestToJoin
+          ? `/circle/${circle.id}?intent=request`
+          : `/circle/${circle.id}`,
+      );
+    },
+    [router],
+  );
+
+  const handleSetLocation = useCallback(() => {
+    router.push('/profile/location');
+  }, [router]);
+
+  const handleOpenCircleIdSheet = useCallback(() => {
+    setIsCircleIdSheetOpen(true);
+  }, []);
+
+  const handleCloseCircleIdSheet = useCallback(() => {
+    setIsCircleIdSheetOpen(false);
+  }, []);
+
+  const handleSubmitCircleId = useCallback(
+    (id: string) => {
+      setIsCircleIdSheetOpen(false);
+      router.push(`/circle/${id}`);
+    },
+    [router],
+  );
+
+  const showLocationHint = profile.data?.has_location === false;
+  const discoverHeader = useMemo(
+    () =>
+      membership === 'discoverable' ? (
+        <DiscoverHeader
+          onOpenCircle={handleOpenRecommended}
+          onOpenCircleId={handleOpenCircleIdSheet}
+          onSetLocation={handleSetLocation}
+          showLocationHint={showLocationHint}
+        />
+      ) : null,
+    [
+      handleOpenCircleIdSheet,
+      handleOpenRecommended,
+      handleSetLocation,
+      membership,
+      showLocationHint,
+    ],
   );
 
   const hasNextPageError = isError && circles.length > 0 && hasNextPage;
@@ -187,6 +276,15 @@ export function CirclesScreen({
         },
     );
 
+    if (membership === 'discoverable') {
+      // Discover's onboarding header answers from its own queries; a pull
+      // re-asks them too, in case the member joined a circle elsewhere.
+      void queryClient.invalidateQueries({ queryKey: circleKeys.hasAny() });
+      void queryClient.invalidateQueries({
+        queryKey: [...circleKeys.all, 'recommendations'],
+      });
+    }
+
     void refetch().finally(() => {
       setIsRefreshing(false);
     });
@@ -211,37 +309,37 @@ export function CirclesScreen({
       );
     }
 
-    if (radius !== undefined) {
-      return (
-        <EmptyState
-          actionLabel="Search any distance"
-          message="Try a larger distance, or search any distance."
-          onAction={handleClearRadius}
-          title={`No circles within ${radius} miles`}
-        />
-      );
-    }
-
-    if (searchQuery) {
-      return (
-        <EmptyState
-          actionLabel="Clear search"
-          message="Try a different word, or clear the search to see everything again."
-          onAction={handleClearSearch}
-          title={`No circles match “${searchQuery}”`}
-        />
-      );
-    }
-
+    // Discover keeps its header (ID lookup, recommendations) above the
+    // empty copy, so an empty search never hides them.
     return (
-      <EmptyState
-        actionLabel="Create a circle"
-        message="Ask a friend for an invitation, or start your own."
-        onAction={handleCreate}
-        title="No circles to show"
-      />
+      <View style={styles.discoverEmpty}>
+        <View style={styles.discoverEmptyHeader}>{discoverHeader}</View>
+        {radius !== undefined ? (
+          <EmptyState
+            actionLabel="Search any distance"
+            message="Try a larger distance, or search any distance."
+            onAction={handleClearRadius}
+            title={`No circles within ${radius} miles`}
+          />
+        ) : searchQuery ? (
+          <EmptyState
+            actionLabel="Clear search"
+            message="Try a different word, or clear the search to see everything again."
+            onAction={handleClearSearch}
+            title={`No circles match “${searchQuery}”`}
+          />
+        ) : (
+          <EmptyState
+            actionLabel="Create a circle"
+            message="Ask a friend for an invitation, or start your own."
+            onAction={handleCreate}
+            title="No circles to show"
+          />
+        )}
+      </View>
     );
   }, [
+    discoverHeader,
     handleClearRadius,
     handleClearSearch,
     handleCreate,
@@ -320,6 +418,11 @@ export function CirclesScreen({
             value={radiusOption}
             visible={isRadiusSheetOpen}
           />
+          <CircleIdSheet
+            onClose={handleCloseCircleIdSheet}
+            onSubmit={handleSubmitCircleId}
+            visible={isCircleIdSheetOpen}
+          />
         </>
       ) : null}
 
@@ -350,6 +453,7 @@ export function CirclesScreen({
             keyboardDismissMode="on-drag"
             keyboardShouldPersistTaps="handled"
             keyExtractor={keyExtractor}
+            ListHeaderComponent={discoverHeader}
             ListFooterComponent={
               <PagingFooter
                 hasError={hasNextPageError}
@@ -387,6 +491,13 @@ const styles = StyleSheet.create({
   container: {
     backgroundColor: colors.background,
     flex: 1,
+  },
+  discoverEmpty: {
+    flex: 1,
+  },
+  discoverEmptyHeader: {
+    paddingHorizontal: spacing[16],
+    paddingTop: spacing[12],
   },
   createButton: {
     alignItems: 'center',

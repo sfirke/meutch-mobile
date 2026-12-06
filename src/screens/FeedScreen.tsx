@@ -19,12 +19,15 @@ import {
   type FeedFilters,
 } from '../components/FeedFilterSheet';
 import { FilterToolbar } from '../components/FilterToolbar';
+import { JoinCirclePrompt } from '../components/JoinCirclePrompt';
 import { PagingFooter } from '../components/PagingFooter';
 import { QueryStateView } from '../components/QueryStateView';
+import type { CircleSummary } from '../lib/circles';
 import { describeError } from '../lib/errorCopy';
 import type { FeedEvent, FeedPage } from '../lib/feed';
 import { feedKeys, type FeedListFilters } from '../lib/queryKeys';
 import { getFeedEventKey, useFeedQuery } from '../query/useFeedQuery';
+import { useHasCirclesQuery } from '../query/useHasCirclesQuery';
 import { useRefreshOnFocus } from '../query/useRefreshOnFocus';
 import { useSession } from '../session/SessionProvider';
 import { colors, radii, spacing, typography } from '../theme';
@@ -61,8 +64,14 @@ export function FeedScreen() {
     isPending: isFeedPending,
     isPlaceholderData,
     isRefetchError,
+    isSuccess: isFeedSuccess,
     refetch,
   } = useFeedQuery(authenticatedApiFetch, listFilters);
+
+  // Asked once the feed has answered, so the first paint is not held up; a
+  // failed probe shows no prompt rather than guessing "no circles".
+  const circlesQuery = useHasCirclesQuery({ enabled: isFeedSuccess });
+  const showJoinPrompt = circlesQuery.data === false;
   const feedKey = useMemo(() => feedKeys.list(listFilters), [listFilters]);
 
   useRefreshOnFocus(feedKey);
@@ -107,6 +116,28 @@ export function FeedScreen() {
       router.push(`/request/${requestId}`);
     },
     [router],
+  );
+
+  const handlePressPromptCircle = useCallback(
+    (circle: CircleSummary) => {
+      router.push(`/circle/${circle.id}`);
+    },
+    [router],
+  );
+
+  const handleFindCircles = useCallback(() => {
+    router.navigate('/circles?view=discover');
+  }, [router]);
+
+  const joinPrompt = useMemo(
+    () =>
+      showJoinPrompt ? (
+        <JoinCirclePrompt
+          onFindCircles={handleFindCircles}
+          onOpenCircle={handlePressPromptCircle}
+        />
+      ) : null,
+    [handleFindCircles, handlePressPromptCircle, showJoinPrompt],
   );
 
   const renderItem = useCallback(
@@ -179,13 +210,24 @@ export function FeedScreen() {
       );
     }
 
-    return (
+    const empty = (
       <EmptyState
         message="Activity from your circles will show up here."
         title="Nothing here yet"
       />
     );
-  }, [activeFilterCount, handleClearFilters]);
+
+    if (!joinPrompt) {
+      return empty;
+    }
+
+    return (
+      <View style={styles.emptyWithPrompt}>
+        <View style={styles.promptTop}>{joinPrompt}</View>
+        {empty}
+      </View>
+    );
+  }, [activeFilterCount, handleClearFilters, joinPrompt]);
 
   // A placeholder page that is itself empty is the *previous* filters' answer,
   // so it must never be shown as this one's result.
@@ -224,6 +266,7 @@ export function FeedScreen() {
           contentContainerStyle={styles.listContent}
           data={events}
           keyExtractor={keyExtractor}
+          ListHeaderComponent={joinPrompt}
           ListFooterComponent={
             <PagingFooter
               hasError={isFetchNextPageError}
@@ -251,6 +294,13 @@ export function FeedScreen() {
 }
 
 const styles = StyleSheet.create({
+  emptyWithPrompt: {
+    flex: 1,
+  },
+  promptTop: {
+    paddingHorizontal: spacing[16],
+    paddingTop: spacing[16],
+  },
   banner: {
     backgroundColor: colors.errorSurface,
     borderColor: colors.warning,

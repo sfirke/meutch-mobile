@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useState } from 'react';
 import {
   KeyboardAvoidingView,
@@ -22,11 +22,24 @@ export function SignInScreen() {
   const router = useRouter();
   const { errorCode, errorMessage, notice, signIn, status } = useSession();
   const resend = useResendConfirmationMutation();
-  const [email, setEmail] = useState('');
+  const params = useLocalSearchParams<{ email?: string }>();
+  const paramEmail = typeof params.email === 'string' ? params.email : '';
+  const [email, setEmail] = useState(paramEmail);
+  const [prevParamEmail, setPrevParamEmail] = useState(paramEmail);
   const [password, setPassword] = useState('');
   // The email of the attempt that failed, not the live input.
   const [submittedEmail, setSubmittedEmail] = useState('');
   const isUnconfirmed = errorCode === 'FORBIDDEN';
+
+  // Sign up can return here with a new email to prefill (React's
+  // adjust-state-in-render pattern).
+  if (paramEmail !== prevParamEmail) {
+    setPrevParamEmail(paramEmail);
+
+    if (paramEmail) {
+      setEmail(paramEmail);
+    }
+  }
 
   const isBusy = status === 'restoring' || status === 'signing-in';
   const canSubmit = email.trim().length > 0 && password.length > 0 && !isBusy;
@@ -181,6 +194,16 @@ export function SignInScreen() {
               <Text style={styles.linkText}>Forgot password?</Text>
             </Pressable>
           </View>
+
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push('/sign-up')}
+            style={styles.linkButton}
+          >
+            <Text style={styles.linkText}>
+              New to Meutch? Create an account
+            </Text>
+          </Pressable>
         </ScrollView>
       </KeyboardAvoidingView>
     </SafeAreaView>

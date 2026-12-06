@@ -19,6 +19,9 @@ export function useLeaveCircleMutation(id: string) {
         queryKey: circleKeys.all,
         refetchType: 'none',
       });
+      // Except the has-circles probe: the Feed tab stays mounted watching it,
+      // and leaving the last circle must let its join prompt appear.
+      void queryClient.invalidateQueries({ queryKey: circleKeys.hasAny() });
       markItemListsStale(queryClient);
     },
   });

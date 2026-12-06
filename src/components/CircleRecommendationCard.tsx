@@ -59,9 +59,18 @@ export function CircleRecommendationCard({
     : null;
   const description = circle.description?.trim() || null;
   const joinsHere = canJoinFromCard(circle);
-  const buttonLabel = join.isPending ? 'Joining...' : join_label;
+  const pending = circle.has_pending_join_request;
+  // The server's label reads "Request to join" even while a request waits.
+  const actionLabel = pending ? 'Request pending' : join_label;
+  const buttonLabel = join.isPending ? 'Joining...' : actionLabel;
 
   const handleJoin = () => {
+    if (pending) {
+      // The detail screen shows the waiting request; no message box.
+      onOpenCircle(circle);
+      return;
+    }
+
     if (!joinsHere) {
       onOpenCircle(circle, { requestToJoin: true });
       return;
@@ -144,7 +153,7 @@ export function CircleRecommendationCard({
 
       <Pressable
         accessibilityHint={joinsHere ? undefined : 'Opens the circle'}
-        accessibilityLabel={`${join_label}: ${circle.name}`}
+        accessibilityLabel={`${actionLabel}: ${circle.name}`}
         accessibilityRole="button"
         accessibilityState={{ busy: join.isPending, disabled: join.isPending }}
         disabled={join.isPending}

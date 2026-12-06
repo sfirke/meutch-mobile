@@ -875,6 +875,40 @@ describe('<CirclesScreen /> Discover onboarding', () => {
     expect(writes()).toHaveLength(0);
   });
 
+  test('a circle with a pending request says so and opens without a message box', async () => {
+    routeOnboarding({
+      recommendationsResponse: () =>
+        jsonResponse({
+          recommendations: recommendations.map((recommendation) =>
+            recommendation.circle.id === MAPLE_ID
+              ? {
+                  ...recommendation,
+                  circle: {
+                    ...recommendation.circle,
+                    has_pending_join_request: true,
+                  },
+                }
+              : recommendation,
+          ),
+        }),
+    });
+
+    renderDiscover();
+
+    const button = await screen.findByTestId(`recommendation-join-${MAPLE_ID}`);
+    expect(button).toHaveTextContent('Request pending');
+    expect(
+      screen.getByRole('button', {
+        name: 'Request pending: Maple Court Neighbours',
+      }),
+    ).toBeTruthy();
+
+    fireEvent.press(button);
+
+    expect(mockPush).toHaveBeenCalledWith(`/circle/${MAPLE_ID}`);
+    expect(writes()).toHaveLength(0);
+  });
+
   test('tapping a recommended circle opens it', async () => {
     routeOnboarding();
 

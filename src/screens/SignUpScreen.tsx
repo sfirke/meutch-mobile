@@ -189,8 +189,8 @@ function CheckEmail({ result, onSignIn }: CheckEmailProps) {
         {result.email_confirmation_sent ? '.' : '. Try sending it again below.'}
       </Text>
       <Text style={styles.copy}>
-        The link opens meutch.com in your browser. Once your email is confirmed,
-        come back here to sign in.
+        The link opens the Meutch website in your browser. Once your email is
+        confirmed, come back here to sign in.
       </Text>
       {locationHint ? (
         <View style={styles.noteCard} testID="sign-up-location-hint">

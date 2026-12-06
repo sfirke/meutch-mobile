@@ -73,6 +73,18 @@ function setup() {
         geocoding_failed: false,
       },
       [`POST /circles/${CIRCLE_ID}/leave`]: { circle_deleted: false },
+      // After leaving, the has-any probe answers "no circles".
+      'GET /circles?membership=mine&per_page=1': {
+        circles: [],
+        pagination: {
+          page: 1,
+          per_page: 1,
+          total: 0,
+          pages: 0,
+          has_next: false,
+          has_prev: false,
+        },
+      },
       [`POST /circles/${CIRCLE_ID}/join-requests/${REQUEST_ID}/approve`]: {
         join_request: { id: REQUEST_ID, status: 'approved' },
       },
@@ -180,6 +192,32 @@ test('leaving marks the has-any probe and recommendations stale', async () => {
   expect(
     queryClient.getQueryState(circleKeys.recommendations(4))?.isInvalidated,
   ).toBe(true);
+});
+
+test('leaving refetches a watched has-any probe so the join prompt can appear', async () => {
+  const { wrapper, queryClient, invalidateSpy } = setup();
+
+  // A fresh `true`, as the Feed tab would hold while staying mounted.
+  queryClient.setQueryData(circleKeys.hasAny(), true);
+
+  const { result } = renderHook(
+    () => ({
+      hasCircles: useHasCirclesQuery({ enabled: true }),
+      leave: useLeaveCircleMutation(CIRCLE_ID),
+    }),
+    { wrapper },
+  );
+
+  expect(result.current.hasCircles.data).toBe(true);
+
+  await act(async () => {
+    await result.current.leave.mutateAsync();
+  });
+
+  await waitFor(() => expect(result.current.hasCircles.data).toBe(false));
+  expect(invalidateSpy).toHaveBeenCalledWith({
+    queryKey: circleKeys.hasAny(),
+  });
 });
 
 test.each<[string, () => () => Promise<unknown>]>([

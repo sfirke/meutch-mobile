@@ -80,8 +80,14 @@ describe('<LocationMethodFields />', () => {
 
     expect(screen.getByTestId('location-skip-note')).toBeOnTheScreen();
     expect(screen.queryByTestId('field-street')).not.toBeOnTheScreen();
+    // Short labels, so all three fit on one line in the sign-up card on a
+    // 390px-wide screen ("Current location" wrapped).
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+    for (const label of ['Locate me', 'Address', 'Skip']) {
+      expect(screen.getByRole('tab', { name: label })).toBeOnTheScreen();
+    }
 
-    fireEvent.press(screen.getByRole('tab', { name: 'Current location' }));
+    fireEvent.press(screen.getByRole('tab', { name: 'Locate me' }));
 
     expect(lastValue(onChange)).toEqual({
       location_method: 'coordinates',
@@ -159,7 +165,7 @@ describe('<LocationMethodFields />', () => {
     });
 
     fireEvent.press(screen.getByRole('tab', { name: 'Skip' }));
-    fireEvent.press(screen.getByRole('tab', { name: 'Current location' }));
+    fireEvent.press(screen.getByRole('tab', { name: 'Locate me' }));
 
     expect(lastValue(onChange)).toEqual({
       location_method: 'coordinates',
@@ -222,6 +228,48 @@ describe('<LocationMethodFields />', () => {
     ).toHaveTextContent(
       "We couldn't get your current location. Check that location services are on, or enter an address below.",
     );
+  });
+
+  test('keeps the found point when updating the location fails', async () => {
+    jest.mocked(Location.getCurrentPositionAsync).mockResolvedValueOnce({
+      coords: { latitude: 12.5, longitude: -45.25 },
+    } as Location.LocationObject);
+    const onChange = renderFields({
+      initial: {
+        location_method: 'coordinates',
+        latitude: null,
+        longitude: null,
+      },
+    });
+
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Use my current location' }),
+    );
+    expect(
+      await screen.findByTestId('location-device-located'),
+    ).toBeOnTheScreen();
+
+    jest
+      .mocked(Location.getCurrentPositionAsync)
+      .mockRejectedValueOnce(new Error('Location services are off'));
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Update my current location' }),
+    );
+
+    expect(
+      await screen.findByTestId('location-device-error'),
+    ).toHaveTextContent(
+      "We couldn't get your current location. Check that location services are on, or enter an address below.",
+    );
+    expect(lastValue(onChange)).toEqual({
+      location_method: 'coordinates',
+      latitude: 12.5,
+      longitude: -45.25,
+    });
+    expect(screen.getByTestId('location-device-located')).toBeOnTheScreen();
+    expect(
+      screen.getByRole('button', { name: 'Update my current location' }),
+    ).toBeOnTheScreen();
   });
 
   test('shows 422 field errors on the matching address fields', () => {

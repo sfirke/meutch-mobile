@@ -48,7 +48,7 @@ export const ADDRESS_HINT =
   "Meutch uses the address once to find your point on the map and doesn't keep it.";
 
 const METHOD_LABELS: Record<LocationMethod, string> = {
-  coordinates: 'Current location',
+  coordinates: 'Locate me',
   address: 'Address',
   skip: 'Skip',
 };
@@ -212,10 +212,11 @@ export function LocationMethodFields({
       setLastCoordinates(coordinates);
       onChange({ location_method: 'coordinates', ...coordinates });
     } else if (picker) {
+      // A failed re-locate keeps the point found earlier; the error still shows.
       onChange({
         location_method: 'coordinates',
-        latitude: null,
-        longitude: null,
+        latitude: lastCoordinates?.latitude ?? null,
+        longitude: lastCoordinates?.longitude ?? null,
       });
     }
   };

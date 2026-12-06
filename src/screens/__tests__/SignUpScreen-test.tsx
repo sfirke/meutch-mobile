@@ -138,7 +138,7 @@ function tickAge() {
   fireEvent.press(screen.getByRole('checkbox', { name: AGE_CONFIRM_LABEL }));
 }
 
-function chooseMethod(name: 'Current location' | 'Address' | 'Skip') {
+function chooseMethod(name: 'Locate me' | 'Address' | 'Skip') {
   fireEvent.press(screen.getByRole('tab', { name }));
 }
 
@@ -168,9 +168,7 @@ describe('SignUpScreen', () => {
     renderWithProviders(<SignUpScreen />);
 
     expect(screen.getAllByRole('tab')).toHaveLength(3);
-    expect(
-      screen.getByRole('tab', { name: 'Current location' }),
-    ).toBeSelected();
+    expect(screen.getByRole('tab', { name: 'Locate me' })).toBeSelected();
     expect(
       screen.getByRole('checkbox', { name: AGE_CONFIRM_LABEL }),
     ).not.toBeChecked();
@@ -439,7 +437,10 @@ describe('SignUpScreen', () => {
 
     expect(within(card).getByText('Check your email')).toBeTruthy();
     expect(within(card).getByText(EMAIL)).toBeTruthy();
-    expect(within(card).getByText(/opens meutch\.com/)).toBeTruthy();
+    expect(
+      within(card).getByText(/opens the Meutch website in your browser/),
+    ).toBeTruthy();
+    expect(within(card).queryByText(/meutch\.com/)).toBeNull();
     expect(
       within(screen.getByTestId('sign-up-location-hint')).getByText(
         LOCATION_LATER_HINTS.skip,

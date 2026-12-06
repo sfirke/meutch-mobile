@@ -1,5 +1,6 @@
 import {
   addCalendarDays,
+  addCalendarMonths,
   calendarDateFromLocalDate,
   compareCalendarDates,
   formatCalendarDate,
@@ -7,6 +8,7 @@ import {
   localDateFromCalendarDate,
   parseCalendarDate,
   todayCalendarDate,
+  todayUtcCalendarDate,
 } from '../dates';
 
 /**
@@ -144,6 +146,21 @@ describe('todayCalendarDate', () => {
   });
 });
 
+describe('todayUtcCalendarDate', () => {
+  test('reads the UTC date, not the local one', () => {
+    expect(todayUtcCalendarDate(new Date('2026-12-05T23:30:00-08:00'))).toBe(
+      '2026-12-06',
+    );
+    expect(todayUtcCalendarDate(new Date('2026-12-06T00:30:00+09:00'))).toBe(
+      '2026-12-05',
+    );
+  });
+
+  test('defaults to now', () => {
+    expect(todayUtcCalendarDate()).toBe(new Date().toISOString().slice(0, 10));
+  });
+});
+
 describe('addCalendarDays', () => {
   test('adds days within a month', () => {
     expect(addCalendarDays('2026-06-03', 7)).toBe('2026-06-10');
@@ -189,5 +206,44 @@ describe('compareCalendarDates', () => {
 
   test('orders across a year boundary', () => {
     expect(compareCalendarDates('2025-12-31', '2026-01-01')).toBeLessThan(0);
+  });
+});
+
+describe('addCalendarMonths', () => {
+  test('adds months within a year', () => {
+    expect(addCalendarMonths('2026-06-03', 6)).toBe('2026-12-03');
+  });
+
+  test('clamps to the end of a shorter month, like relativedelta', () => {
+    expect(addCalendarMonths('2026-08-31', 6)).toBe('2027-02-28');
+    expect(addCalendarMonths('2026-03-31', 1)).toBe('2026-04-30');
+  });
+
+  test('clamps to a leap day in a leap year', () => {
+    expect(addCalendarMonths('2027-08-31', 6)).toBe('2028-02-29');
+  });
+
+  test('clamps from a leap day to Feb 28 a year later', () => {
+    expect(addCalendarMonths('2028-02-29', 12)).toBe('2029-02-28');
+    expect(addCalendarMonths('2028-02-29', 6)).toBe('2028-08-29');
+  });
+
+  test('rolls over a year boundary', () => {
+    expect(addCalendarMonths('2026-12-15', 1)).toBe('2027-01-15');
+    expect(addCalendarMonths('2026-11-30', 6)).toBe('2027-05-30');
+  });
+
+  test('goes backwards with a negative count', () => {
+    expect(addCalendarMonths('2027-01-31', -2)).toBe('2026-11-30');
+  });
+
+  test('zero months returns the same date', () => {
+    expect(addCalendarMonths('2026-01-09', 0)).toBe('2026-01-09');
+  });
+
+  test('throws on an unparseable input', () => {
+    expect(() => addCalendarMonths('soon', 1)).toThrow(
+      'Not a calendar date: soon',
+    );
   });
 });

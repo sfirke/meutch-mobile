@@ -113,7 +113,7 @@ Requests reach members through the home feed, as on the web, so there is no sepa
 - request detail (`GET /requests/<id>`), opened from feed request cards and from a thread's request context
 - message the requester (`POST /messages` with `request_id`), which opens the thread
 - the owner sees conversations about the request, each opening its thread
-- offering an item, fulfill, edit, and delete point to the web until PR 16
+- offering an item, fulfill, edit, and delete pointed to the web until PR 16
 
 ### PR 8: Filters And Sorting
 
@@ -347,9 +347,26 @@ Follow-ups:
 
 ### PR 16: Request Writes
 
-- create, edit, and delete requests
-- "Create a request" joins the Create menu from PR 13c
-- respond with one of my items (`/requests/<id>/respond/<item_id>`), fulfill
+Branch `claude/pensive-sagan-5lz3h5`. Mobile-only: every route was already in `/api/v1` (`app/api/v1/requests.py`). No new dependencies. Built by an orchestrating agent that delegated each stage to subagents and checked each stage before the next.
+
+- [x] Stage 1, foundations: `createRequest`, `updateRequest`, `deleteRequest`, `fulfillRequest`, `fetchRespondDraft`, `respondToRequest` in `src/lib/requests.ts`, with `toRequestPayload` sending exactly the five schema fields (PATCH is a full replace and unknown keys are a 422); `canEditRequest`, `canFulfillRequest`, `canDeleteRequest`, `canOfferItem` decide which buttons show, and the server's 403, 409, and 400 messages show as returned; `addCalendarMonths` clamps like `relativedelta`, so the picker's six-month limit matches the server's; `maximumDate` on `DateField` (native only; the web input enforces neither limit); `src/query/requestCacheUpdates.ts`
+- [x] Stage 2: `useRequestWriteMutation` (create or update), `useDeleteRequestMutation`, `useFulfillRequestMutation`, `useRespondDraftQuery`, `useRespondToRequestMutation`; `RequestForm` with the web form's labels, help text, and limits, defaulting to My circles when the profile has no location; `DisableOverlay` moved to its own component, shared with `ItemForm`
+- [x] Stage 3: `/request/new` ("Need something?") and `/request/[id]/edit`; `RequestOwnerActions` on request detail (Edit, Mark as found, Delete, each confirmed); "Offer one of my items" opens `/request/[id]/offer` (Lending and Giving away from My items) and then `/request/[id]/offer/[itemId]`, which shows the server's suggested message, editable, with any seeking-mismatch or visibility-gap warning, and opens the thread on send; "Create a request" in the Create menu, which My requests now shows, and an empty-state button there; request detail refreshes on focus and pads for the home indicator; `webOnly.ts` removed
+- [x] Stage 4: independent review, web screenshots, checks against a local backend, fixes, draft PR
+
+Duplicate posts: request create and respond have no idempotency token on the server, unlike item create. The mutations never retry, and when a write's outcome is unknown (timeout, dropped connection, unreadable reply, or 5xx; `isUnconfirmedWriteError`) the screen says it may have gone through, disables the submit button, links to My requests or the inbox, and lets the member leave without a discard prompt.
+
+Changes from the plan: the seeking choice reads Either, Loan, Giveaway, since the web's longer labels wrapped in three segments; visibility reads My circles and Public, as on the web; the expiry picker's limits use the UTC date, which matches the server and `isRequestExpired`; edit and offer show only while the status is `open` (the parser maps `deleted` and unknown statuses to `null`); a delete that returns 404 or 409 refetches the detail into its "gone" state; the offer picker also hides claimed giveaways, which the server's `active_giveaways` already leaves out.
+
+Verification: `npm run verify` (179 suites, 2013 tests). Headless web screenshots with stubbed API data of the new form (default, a 422 on the expiry date, Public disabled without a location), the edit form, request detail as the owner of an open, expired, and found request, the Mark as found dialog, the delete dialog showing a 409, the Create menu with both rows, the empty My requests, request detail as a non-owner with "Offer one of my items", the offer picker, and the offer screen with both warnings. Against a local backend on meutch `main` with seeded users: create 201; public without a location 400; 422 for a past date, six months plus a day (exactly six months 201), an unknown key, and a blank title; full PATCH 200 and a title-only PATCH 422; respond draft 200 and respond 201 with the message in the owner's conversations; respond to your own request 400; fulfill 200, again 409, then PATCH 409 and respond 400 "This request is no longer open."; delete 200, then GET 404 and delete 409; another member's PATCH and DELETE 403.
+
+Needs a human: device QA on iOS and Android (no native modules added, so no new build): the date picker's minimum and maximum, the keyboard over the description, and the discard guard on swipe-back.
+
+Follow-ups:
+- Backend: an optional `creation_token` on `POST /requests` and on respond, like item create, so a retry after a timeout cannot post twice.
+- Backend: request expiry is validated against the server's `date.today()`; `datetime.now(UTC).date()` would match the stored UTC expiry.
+- Backend: omitting `description` from a PATCH clears it; the app always sends it.
+- App: the header "+" on the My items and My requests stacks sits close to the right edge on web; the tab layout sets a `headerRightContainerStyle` that those stacks lack.
 
 ### PR 17: Sign Up And Onboarding
 

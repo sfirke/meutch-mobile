@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
@@ -15,6 +15,7 @@ import { useCategoriesQuery } from '../query/useCategoriesQuery';
 import { useProfileQuery } from '../query/useProfileQuery';
 import { useTagsQuery } from '../query/useTagsQuery';
 import { colors, radii, spacing, typography } from '../theme';
+import { DisableOverlay } from './DisableOverlay';
 import { FieldError } from './FieldError';
 import { Icon } from './Icon';
 import { OptionSheet } from './OptionSheet';
@@ -116,24 +117,6 @@ export function hasNewPhotos(changes: PhotoChanges): boolean {
 function existingIds(photos: PhotoDraft[]): string[] {
   return photos.flatMap((photo) =>
     photo.kind === 'existing' ? [photo.id] : [],
-  );
-}
-
-type DisableOverlayProps = {
-  disabled: boolean;
-  children: ReactNode;
-};
-
-// SegmentedControl has no disabled prop, so block touches and dim it.
-function DisableOverlay({ disabled, children }: DisableOverlayProps) {
-  return (
-    <View
-      accessibilityState={disabled ? { disabled: true } : undefined}
-      pointerEvents={disabled ? 'none' : 'auto'}
-      style={disabled ? styles.disabled : undefined}
-    >
-      {children}
-    </View>
   );
 }
 

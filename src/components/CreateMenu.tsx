@@ -6,11 +6,11 @@ import { colors, spacing } from '../theme';
 import { Icon } from './Icon';
 import { OptionSheet, type OptionSheetOption } from './OptionSheet';
 
-type CreateRoute = '/item/new';
+type CreateRoute = '/item/new' | '/request/new';
 
-// "Create a request" joins this list with request writes.
 const CREATE_OPTIONS: OptionSheetOption<CreateRoute>[] = [
   { value: '/item/new', label: 'List an item' },
+  { value: '/request/new', label: 'Create a request' },
 ];
 
 // The header "+" that opens the Create sheet, as the web app's nav menu does.

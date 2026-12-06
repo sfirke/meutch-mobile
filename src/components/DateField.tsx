@@ -26,6 +26,8 @@ export type DateFieldProps = {
   onChange: (value: string) => void;
   /** `YYYY-MM-DD`; the picker will not offer earlier days. */
   minimumDate?: string;
+  /** `YYYY-MM-DD`; the picker will not offer later days. */
+  maximumDate?: string;
   /** Shown under the field, from the server's 422 or a local rule. */
   error?: string | null;
   disabled?: boolean;
@@ -41,6 +43,7 @@ export function DateField({
   value,
   onChange,
   minimumDate,
+  maximumDate,
   error,
   disabled = false,
   placeholder = 'Choose a date',
@@ -51,6 +54,9 @@ export function DateField({
 
   const minimum = minimumDate
     ? (localDateFromCalendarDate(minimumDate) ?? undefined)
+    : undefined;
+  const maximum = maximumDate
+    ? (localDateFromCalendarDate(maximumDate) ?? undefined)
     : undefined;
   const display = value ? formatCalendarDate(value) : null;
 
@@ -73,6 +79,7 @@ export function DateField({
       DateTimePickerAndroid.open({
         value: initialPickerDate(),
         minimumDate: minimum,
+        maximumDate: maximum,
         mode: 'date',
         onValueChange: (_event, date) => commit(date),
       });
@@ -143,6 +150,7 @@ export function DateField({
               <DateTimePicker
                 accentColor={colors.primaryDark}
                 display="inline"
+                maximumDate={maximum}
                 minimumDate={minimum}
                 mode="date"
                 onValueChange={(_event, date) => setDraft(date)}

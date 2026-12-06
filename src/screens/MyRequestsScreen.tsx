@@ -8,6 +8,8 @@ import {
   type ListRenderItemInfo,
 } from 'react-native';
 
+import { CreateMenu } from '../components/CreateMenu';
+import type { EmptyStateProps } from '../components/EmptyState';
 import { PagingFooter } from '../components/PagingFooter';
 import { QueryStateView } from '../components/QueryStateView';
 import { RequestRow } from '../components/RequestRow';
@@ -18,7 +20,6 @@ import type {
   RequestListPage,
   RequestSummary,
 } from '../lib/requests';
-import { webOnlyNote } from '../lib/webOnly';
 import { useMyRequestsQuery } from '../query/useMyRequestsQuery';
 import { useRefreshOnFocus } from '../query/useRefreshOnFocus';
 import { colors, spacing } from '../theme';
@@ -28,17 +29,17 @@ const SEGMENTS: { value: MyRequestStatus; label: string }[] = [
   { value: 'fulfilled', label: 'Found' },
 ];
 
-const EMPTY_COPY: Record<MyRequestStatus, { title: string; message: string }> =
-  {
-    active: {
-      title: 'No active requests',
-      message: `Things you're looking for show up here while they're open. ${webOnlyNote('Post a request')}`,
-    },
-    fulfilled: {
-      title: 'Nothing marked as found',
-      message: 'Requests you marked as found in the last 90 days show up here.',
-    },
-  };
+const EMPTY_COPY: Record<MyRequestStatus, EmptyStateProps> = {
+  active: {
+    title: 'No active requests',
+    message: "Things you're looking for show up here while they're open.",
+    actionLabel: 'Create a request',
+  },
+  fulfilled: {
+    title: 'Nothing marked as found',
+    message: 'Requests you marked as found in the last 90 days show up here.',
+  },
+};
 
 function keyExtractor(request: RequestSummary): string {
   return request.id;
@@ -74,6 +75,10 @@ export function MyRequestsScreen() {
     },
     [router],
   );
+
+  const handleCreateRequest = useCallback(() => {
+    router.push('/request/new');
+  }, [router]);
 
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<RequestSummary>) => (
@@ -115,7 +120,12 @@ export function MyRequestsScreen() {
 
   return (
     <View style={styles.container}>
-      <Stack.Screen options={{ title: 'My requests' }} />
+      <Stack.Screen
+        options={{
+          title: 'My requests',
+          headerRight: () => <CreateMenu />,
+        }}
+      />
       <View style={styles.segments}>
         <SegmentedControl
           accessibilityLabel="Request status"
@@ -127,7 +137,7 @@ export function MyRequestsScreen() {
 
       <View style={styles.body}>
         <QueryStateView
-          empty={EMPTY_COPY[status]}
+          empty={{ ...EMPTY_COPY[status], onAction: handleCreateRequest }}
           error={error}
           isEmpty={requests.length === 0}
           isPending={isPending}

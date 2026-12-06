@@ -93,6 +93,43 @@ describe('describeMembership', () => {
     expect(membership.action).toBe('request');
   });
 
+  test('offers a join request to a non-member viewing a secret circle', () => {
+    const membership = describeMembership(
+      buildCircle({
+        circle_type: 'secret',
+        requires_join_approval: true,
+        can_view_members: false,
+        members: [],
+      }),
+    );
+
+    expect(membership).toEqual({
+      status: 'can_request',
+      label: 'Secret circle',
+      note: 'An admin reviews every join request.',
+      action: 'request',
+      actionLabel: 'Request to join',
+    });
+  });
+
+  test('treats a secret circle as request-only even without the approval flag', () => {
+    const membership = describeMembership(
+      buildCircle({ circle_type: 'secret', requires_join_approval: false }),
+    );
+
+    expect(membership.status).toBe('can_request');
+    expect(membership.actionLabel).toBe('Request to join');
+  });
+
+  test('offers to cancel a pending request on a secret circle', () => {
+    const membership = describeMembership(
+      buildCircle({ circle_type: 'secret', has_pending_join_request: true }),
+    );
+
+    expect(membership.status).toBe('pending');
+    expect(membership.action).toBe('cancel');
+  });
+
   test('offers nothing for an unknown circle type', () => {
     const membership = describeMembership(buildCircle({ circle_type: null }));
 

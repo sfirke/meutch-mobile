@@ -14,6 +14,7 @@ export function useLeaveCircleMutation(id: string) {
     onSuccess: () => {
       // The screen closes after leaving, so nothing needs refetching now.
       queryClient.removeQueries({ queryKey: circleKeys.joinRequests(id) });
+      // Prefix match: also marks `hasAny` and the recommendations stale.
       void queryClient.invalidateQueries({
         queryKey: circleKeys.all,
         refetchType: 'none',

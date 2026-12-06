@@ -12,7 +12,9 @@ import {
   useCircleMemberActionMutation,
   useJoinRequestDecisionMutation,
 } from '../useCircleAdminMutations';
+import { useCircleRecommendationsQuery } from '../useCircleRecommendationsQuery';
 import { useCircleWriteMutation } from '../useCircleWriteMutation';
+import { useHasCirclesQuery } from '../useHasCirclesQuery';
 import { useLeaveCircleMutation } from '../useLeaveCircleMutation';
 
 jest.mock('../../session/SessionProvider', () => ({ useSession: jest.fn() }));
@@ -81,7 +83,7 @@ function setup() {
     }),
   });
 
-  return { wrapper, invalidateSpy, removeSpy };
+  return { wrapper, queryClient, invalidateSpy, removeSpy };
 }
 
 const staleCircles = { queryKey: circleKeys.all, refetchType: 'none' };
@@ -146,6 +148,38 @@ test('leaving drops join requests and marks lists stale without refetching', asy
   expect(invalidateSpy).not.toHaveBeenCalledWith({
     queryKey: circleKeys.detail(CIRCLE_ID),
   });
+});
+
+test('leaving marks the has-any probe and recommendations stale', async () => {
+  const { wrapper, queryClient } = setup();
+
+  queryClient.setQueryData(circleKeys.hasAny(), true);
+  queryClient.setQueryData(circleKeys.recommendations(4), []);
+
+  // Disabled observers keep the seeded entries alive (the test client's
+  // gcTime is 0) without fetching them.
+  const { result } = renderHook(
+    () => {
+      useHasCirclesQuery({ enabled: false });
+      useCircleRecommendationsQuery(4, { enabled: false });
+
+      return useLeaveCircleMutation(CIRCLE_ID);
+    },
+    { wrapper },
+  );
+
+  await act(async () => {
+    await result.current.mutateAsync();
+  });
+
+  await waitFor(() =>
+    expect(queryClient.getQueryState(circleKeys.hasAny())?.isInvalidated).toBe(
+      true,
+    ),
+  );
+  expect(
+    queryClient.getQueryState(circleKeys.recommendations(4))?.isInvalidated,
+  ).toBe(true);
 });
 
 test.each<[string, () => () => Promise<unknown>]>([

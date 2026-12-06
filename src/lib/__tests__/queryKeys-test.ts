@@ -178,6 +178,16 @@ describe('query keys', () => {
   test('circle keys nest under a shared prefix', () => {
     expect(circleKeys.hasAny()).toEqual(['circles', 'has-any']);
     expect(circleKeys.mineAll()).toEqual(['circles', 'mine-all']);
+    expect(circleKeys.recommendations(2)).toEqual([
+      'circles',
+      'recommendations',
+      { limit: 2 },
+    ]);
+    // The backend default and an omitted limit share one cache entry.
+    expect(circleKeys.recommendations()).toEqual(circleKeys.recommendations(4));
+    expect(circleKeys.recommendations(10)).toEqual(
+      circleKeys.recommendations(4),
+    );
   });
 
   test('category keys nest under a shared prefix', () => {

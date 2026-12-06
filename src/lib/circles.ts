@@ -452,6 +452,96 @@ export async function cancelJoinRequest(
   return { canceled: payload.canceled };
 }
 
+/** The backend accepts 1 to 4 and answers 422 outside that range. */
+export const MAX_CIRCLE_RECOMMENDATIONS = 4;
+
+export type CircleRecommendation = {
+  circle: CircleSummary;
+  /** Server copy for the action, e.g. "Join circle" or "Request to join". */
+  join_label: string;
+  /** A line about recent activity; `null` when there is nothing to show. */
+  activity_text: string | null;
+};
+
+export type CircleRecommendationsResponse = {
+  recommendations: CircleRecommendation[];
+};
+
+export type FetchCircleRecommendationsOptions = {
+  signal?: AbortSignal;
+};
+
+const INVALID_RECOMMENDATIONS = 'Invalid circle recommendations payload.';
+
+/** Clamps to the backend's 1 to 4 range; omitted means the default of 4. */
+export function normalizeRecommendationLimit(limit?: number): number {
+  if (limit === undefined || !Number.isFinite(limit)) {
+    return MAX_CIRCLE_RECOMMENDATIONS;
+  }
+
+  return Math.min(MAX_CIRCLE_RECOMMENDATIONS, Math.max(1, Math.trunc(limit)));
+}
+
+function parseCircleRecommendation(value: unknown): CircleRecommendation {
+  if (!isObject(value)) {
+    throw new Error(INVALID_RECOMMENDATIONS);
+  }
+
+  const { activity_text: activityText, circle, join_label: joinLabel } = value;
+
+  if (!isString(joinLabel) || !isNullableString(activityText)) {
+    throw new Error(INVALID_RECOMMENDATIONS);
+  }
+
+  return {
+    circle: parseCircleSummary(circle),
+    join_label: joinLabel,
+    activity_text: activityText ?? null,
+  };
+}
+
+/**
+ * Like the other circle lists, one malformed entry rejects the whole payload
+ * rather than silently showing a partial list.
+ */
+export function parseCircleRecommendationsResponse(
+  value: unknown,
+): CircleRecommendationsResponse {
+  if (!isObject(value)) {
+    throw new Error(INVALID_RECOMMENDATIONS);
+  }
+
+  return {
+    recommendations: parseArray(
+      value.recommendations,
+      INVALID_RECOMMENDATIONS,
+    ).map(parseCircleRecommendation),
+  };
+}
+
+/**
+ * Circles suggested to the signed-in member, in the server's order (pinned
+ * regional circles first). An empty list is a normal answer; whether to show
+ * onboarding is the caller's decision.
+ */
+export async function fetchCircleRecommendations(
+  fetchImpl: ApiFetch,
+  limit?: number,
+  options?: FetchCircleRecommendationsOptions,
+): Promise<CircleRecommendation[]> {
+  const params: QueryParam[] = [
+    ['limit', String(normalizeRecommendationLimit(limit))],
+  ];
+  const response = await fetchImpl(
+    `/circles/recommendations${buildQueryString(params)}`,
+    { signal: options?.signal },
+  );
+
+  return parseCircleRecommendationsResponse(
+    await readJsonOrThrow<unknown>(response),
+  ).recommendations;
+}
+
 export type CircleJoinRequest = PendingJoinRequest & {
   user: UserSummary;
 };

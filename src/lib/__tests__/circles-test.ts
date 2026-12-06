@@ -5,10 +5,13 @@ import {
   fetchAllMyCircles,
   fetchCircleDetail,
   fetchCircleJoinRequests,
+  fetchCircleRecommendations,
   fetchCircles,
   fetchHasCircles,
   joinCircle,
+  normalizeRecommendationLimit,
   parseCircleJoinRequestPage,
+  parseCircleRecommendationsResponse,
 } from '../circles';
 
 function createMockResponse(body: unknown, status = 200): Response {
@@ -1005,5 +1008,189 @@ describe('fetchCircleJoinRequests', () => {
     }).catch((caught: unknown) => caught);
 
     expect(isApiError(error) && error.status).toBe(403);
+  });
+});
+
+describe('fetchCircleRecommendations', () => {
+  function createRecommendation(overrides?: Record<string, unknown>) {
+    return {
+      circle: createCircleSummary({ is_regional: true }),
+      join_label: 'Join circle',
+      activity_text: '3 items shared this week',
+      ...overrides,
+    };
+  }
+
+  test('requests the default limit and parses a full entry', async () => {
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(
+      createMockResponse({ recommendations: [createRecommendation()] }),
+    );
+
+    const result = await fetchCircleRecommendations(fetchImpl);
+
+    expect(getRequestPath(fetchImpl)).toBe('/circles/recommendations?limit=4');
+    expect(result).toEqual([
+      {
+        circle: expect.objectContaining({
+          id: CIRCLE_ID,
+          name: 'Oak Street Tools',
+          circle_type: 'open',
+          is_regional: true,
+          distance: '1-2 mi',
+        }),
+        join_label: 'Join circle',
+        activity_text: '3 items shared this week',
+      },
+    ]);
+    // Reuses the summary parser, so unknown fields are dropped.
+    expect(result[0].circle).not.toHaveProperty('distance_miles');
+  });
+
+  test('sends the requested limit and passes the abort signal', async () => {
+    const controller = new AbortController();
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(
+      createMockResponse({ recommendations: [] }),
+    );
+
+    await expect(
+      fetchCircleRecommendations(fetchImpl, 2, { signal: controller.signal }),
+    ).resolves.toEqual([]);
+
+    expect(getRequestPath(fetchImpl)).toBe('/circles/recommendations?limit=2');
+    expect(getRequestInit(fetchImpl)).toEqual({ signal: controller.signal });
+  });
+
+  test('keeps the server order', async () => {
+    const OTHER_ID = 'e5555555-5555-4555-8555-555555555555';
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(
+      createMockResponse({
+        recommendations: [
+          createRecommendation(),
+          createRecommendation({
+            circle: createCircleSummary({
+              id: OTHER_ID,
+              name: 'Aardvark Lane',
+              circle_type: 'closed',
+            }),
+            join_label: 'Request to join',
+          }),
+        ],
+      }),
+    );
+
+    const result = await fetchCircleRecommendations(fetchImpl);
+
+    expect(result.map((entry) => entry.circle.id)).toEqual([
+      CIRCLE_ID,
+      OTHER_ID,
+    ]);
+    expect(result[1].join_label).toBe('Request to join');
+  });
+
+  test('surfaces an API error', async () => {
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(
+      createMockResponse(
+        { error: { code: 'RATE_LIMITED', message: 'Slow down.' } },
+        429,
+      ),
+    );
+
+    const error = await fetchCircleRecommendations(fetchImpl).catch(
+      (caught: unknown) => caught,
+    );
+
+    expect(isApiError(error)).toBe(true);
+  });
+});
+
+describe('normalizeRecommendationLimit', () => {
+  test.each([
+    [undefined, 4],
+    [1, 1],
+    [3, 3],
+    [4, 4],
+    [0, 1],
+    [-2, 1],
+    [9, 4],
+    [2.7, 2],
+    [Number.NaN, 4],
+  ])('maps %p to %p', (input, expected) => {
+    expect(normalizeRecommendationLimit(input)).toBe(expected);
+  });
+});
+
+describe('parseCircleRecommendationsResponse', () => {
+  const entry = {
+    circle: createCircleSummary(),
+    join_label: 'Join circle',
+    activity_text: null,
+  };
+
+  test('keeps a null activity_text', () => {
+    expect(
+      parseCircleRecommendationsResponse({ recommendations: [entry] })
+        .recommendations[0].activity_text,
+    ).toBeNull();
+  });
+
+  test('treats a missing activity_text as null', () => {
+    const { activity_text: _omitted, ...withoutActivity } = entry;
+
+    expect(
+      parseCircleRecommendationsResponse({
+        recommendations: [withoutActivity],
+      }).recommendations[0].activity_text,
+    ).toBeNull();
+  });
+
+  test('accepts an empty list', () => {
+    expect(parseCircleRecommendationsResponse({ recommendations: [] })).toEqual(
+      { recommendations: [] },
+    );
+  });
+
+  test.each<[string, unknown]>([
+    ['a non-object payload', null],
+    ['a missing recommendations key', {}],
+    ['a non-array recommendations value', { recommendations: {} }],
+    ['a non-object entry', { recommendations: ['nope'] }],
+    [
+      'a missing circle',
+      { recommendations: [{ ...entry, circle: undefined }] },
+    ],
+    [
+      'a malformed circle',
+      {
+        recommendations: [
+          { ...entry, circle: createCircleSummary({ id: 42 }) },
+        ],
+      },
+    ],
+    [
+      'a missing join_label',
+      { recommendations: [{ ...entry, join_label: undefined }] },
+    ],
+    [
+      'a non-string activity_text',
+      { recommendations: [{ ...entry, activity_text: 3 }] },
+    ],
+  ])('rejects %s', (_label, payload) => {
+    expect(() => parseCircleRecommendationsResponse(payload)).toThrow();
+  });
+
+  test('rejects the whole list when one entry is malformed', () => {
+    expect(() =>
+      parseCircleRecommendationsResponse({
+        recommendations: [entry, { ...entry, join_label: null }],
+      }),
+    ).toThrow('Invalid circle recommendations payload.');
   });
 });

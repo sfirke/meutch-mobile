@@ -1,4 +1,4 @@
-import type { CircleMembership } from './circles';
+import { normalizeRecommendationLimit, type CircleMembership } from './circles';
 import {
   DEFAULT_FEED_DISTANCE,
   isEveryFeedType,
@@ -151,6 +151,13 @@ export const circleKeys = {
       },
     ] as const,
   detail: (id: string) => [...circleKeys.all, 'detail', id] as const,
+  // An omitted limit shares the cache entry with the backend's default of 4.
+  recommendations: (limit?: number) =>
+    [
+      ...circleKeys.all,
+      'recommendations',
+      { limit: normalizeRecommendationLimit(limit) },
+    ] as const,
   joinRequests: (id: string) =>
     [...circleKeys.all, 'join-requests', id] as const,
 };

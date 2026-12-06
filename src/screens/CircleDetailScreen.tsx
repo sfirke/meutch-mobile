@@ -41,11 +41,18 @@ import { colors, radii, spacing, typography } from '../theme';
 
 const DEFAULT_TITLE = 'Circle';
 
-/** A secret circle answers 404 for a non-member, so this never says "deleted". */
+/**
+ * A signed-in member can open any circle by its ID, secret ones included, so
+ * a 404 means a mistyped ID, an old link, or a deleted circle.
+ */
 const UNAVAILABLE_COPY = {
   title: "This circle isn't available",
-  message: 'It may be private, or the link may be out of date.',
+  message:
+    'Check the circle ID and try again. The link may be out of date, or the circle may have been deleted.',
 };
+
+/** `/circle/<id>?intent=request` opens with the join-request message box. */
+export const REQUEST_INTENT = 'request';
 
 const ERROR_OVERRIDES: ErrorCopyOverrides = {
   NOT_FOUND: {
@@ -99,16 +106,23 @@ function describeRegional(radiusMiles: number | null): string {
 
 type MembershipBlockProps = {
   circle: CircleDetail;
+  /** Open the join-request message box straight away, if a request applies. */
+  startRequest?: boolean;
 };
 
-function MembershipBlock({ circle }: MembershipBlockProps) {
+function MembershipBlock({
+  circle,
+  startRequest = false,
+}: MembershipBlockProps) {
   const router = useRouter();
   const membership = describeMembership(circle);
   const join = useJoinCircleMutation(circle.id);
   const cancel = useCancelJoinRequestMutation(circle.id);
   const leave = useLeaveCircleMutation(circle.id);
   const [isLeaveOpen, setIsLeaveOpen] = useState(false);
-  const [isSheetOpen, setIsSheetOpen] = useState(false);
+  const [isSheetOpen, setIsSheetOpen] = useState(
+    () => startRequest && membership.action === 'request',
+  );
   const leaveCopy = describeLeave(circle);
   const [message, setMessage] = useState('');
 
@@ -306,7 +320,9 @@ function MembersSection({ circle, paging }: MembersSectionProps) {
   const showFooter = paging.isFetchingNextPage || paging.hasError;
 
   if (!circle.can_view_members) {
-    if (circle.circle_type !== 'closed') {
+    // Closed and secret circles hide members from non-members but still take
+    // join requests; anything else simply has nothing to show.
+    if (circle.circle_type !== 'closed' && circle.circle_type !== 'secret') {
       return null;
     }
 
@@ -365,6 +381,7 @@ function MembersSection({ circle, paging }: MembersSectionProps) {
 type CircleDetailBodyProps = {
   circle: CircleDetail;
   notice: string | null;
+  startRequest: boolean;
   isRefreshing: boolean;
   membersPaging: MembersPaging;
   onRefresh: () => void;
@@ -373,6 +390,7 @@ type CircleDetailBodyProps = {
 function CircleDetailBody({
   circle,
   notice,
+  startRequest,
   isRefreshing,
   membersPaging,
   onRefresh,
@@ -453,7 +471,7 @@ function CircleDetailBody({
           {notice}
         </Text>
       ) : null}
-      <MembershipBlock circle={circle} />
+      <MembershipBlock circle={circle} startRequest={startRequest} />
       <JoinRequestsSection circle={circle} />
       <MembersSection circle={circle} paging={membersPaging} />
     </KeyboardAwareScrollView>
@@ -462,7 +480,11 @@ function CircleDetailBody({
 
 export function CircleDetailScreen() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ id: string; notice?: string }>();
+  const params = useLocalSearchParams<{
+    id: string;
+    notice?: string;
+    intent?: string;
+  }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const notice =
     params.notice === GEOCODING_FAILED_NOTICE ? GEOCODING_FAILED_COPY : null;
@@ -525,6 +547,7 @@ export function CircleDetailScreen() {
             circle={circle}
             isRefreshing={isRefetching}
             notice={notice}
+            startRequest={params.intent === REQUEST_INTENT}
             membersPaging={{
               hasNextPage,
               hasError: isFetchNextPageError,

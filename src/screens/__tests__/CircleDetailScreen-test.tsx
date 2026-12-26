@@ -860,34 +860,104 @@ describe('<CircleDetailScreen /> join requests', () => {
     expect(requestCalls(apiFetch)).toHaveLength(0);
   });
 
-  test.each(['approve', 'reject'] as const)(
-    '%s posts the decision and refetches',
-    async (decision) => {
-      const decisionPath = `${REQUESTS_PATH}/${REQUEST_ID}/${decision}`;
-      const { apiFetch } = renderCircle(adminWithRequests, {
-        [REQUESTS_PATH]: () => jsonResponse(requestsPage()),
-        [decisionPath]: () =>
-          jsonResponse({ join_request: { id: REQUEST_ID, status: 'done' } }),
-      });
+  function pressDecision(name: 'Approve' | 'Reject', id = REQUEST_ID) {
+    fireEvent.press(
+      within(screen.getByTestId(`join-request-${id}`)).getByRole('button', {
+        name,
+      }),
+    );
+  }
 
-      await screen.findByText('Fake Member1');
-      const row = screen.getByTestId(`join-request-${REQUEST_ID}`);
+  test('approve posts the decision and refetches', async () => {
+    const approvePath = `${REQUESTS_PATH}/${REQUEST_ID}/approve`;
+    const { apiFetch } = renderCircle(adminWithRequests, {
+      [REQUESTS_PATH]: () => jsonResponse(requestsPage()),
+      [approvePath]: () =>
+        jsonResponse({ join_request: { id: REQUEST_ID, status: 'approved' } }),
+    });
 
-      fireEvent.press(
-        within(row).getByRole('button', {
-          name: decision === 'approve' ? 'Approve' : 'Reject',
-        }),
-      );
+    await screen.findByText('Fake Member1');
+    pressDecision('Approve');
 
-      await waitFor(() => expect(requestCalls(apiFetch)).toHaveLength(2));
-      expect(writeCalls(apiFetch)).toEqual([
-        [decisionPath, { method: 'POST' }],
-      ]);
-      expect(
-        apiFetch.mock.calls.filter(([path]) => path === DETAIL_PATH),
-      ).toHaveLength(2);
-    },
-  );
+    await waitFor(() => expect(requestCalls(apiFetch)).toHaveLength(2));
+    expect(writeCalls(apiFetch)).toEqual([[approvePath, { method: 'POST' }]]);
+    expect(
+      apiFetch.mock.calls.filter(([path]) => path === DETAIL_PATH),
+    ).toHaveLength(2);
+  });
+
+  test.each([
+    ['with a message', '  Try Elm Street.  ', { message: 'Try Elm Street.' }],
+    ['without a message', '   ', undefined],
+  ])('rejects %s after confirming', async (_label, typed, body) => {
+    const rejectPath = `${REQUESTS_PATH}/${REQUEST_ID}/reject`;
+    const { apiFetch } = renderCircle(adminWithRequests, {
+      [REQUESTS_PATH]: () => jsonResponse(requestsPage()),
+      [rejectPath]: () =>
+        jsonResponse({ join_request: { id: REQUEST_ID, status: 'rejected' } }),
+    });
+
+    await screen.findByText('Fake Member1');
+    pressDecision('Reject');
+    expect(writeCalls(apiFetch)).toHaveLength(0);
+
+    fireEvent.changeText(screen.getByLabelText('Message (optional)'), typed);
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+
+    await waitFor(() => expect(requestCalls(apiFetch)).toHaveLength(2));
+    await waitFor(() =>
+      expect(screen.queryByTestId('confirm-dialog')).toBeNull(),
+    );
+    const [[path, init]] = writeCalls(apiFetch);
+    expect(path).toBe(rejectPath);
+    expect(init?.body ? JSON.parse(init.body as string) : undefined).toEqual(
+      body,
+    );
+  });
+
+  test('does not carry a message over to another requester', async () => {
+    renderCircle(adminWithRequests, {
+      [REQUESTS_PATH]: () => jsonResponse(requestsPage()),
+    });
+
+    await screen.findByText('Fake Member1');
+    pressDecision('Reject');
+    fireEvent.changeText(
+      screen.getByLabelText('Message (optional)'),
+      'For the first person',
+    );
+    fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
+    pressDecision('Reject', OTHER_REQUEST_ID);
+
+    expect(screen.getByLabelText('Message (optional)').props.value).toBe('');
+    expect(
+      screen.getByText("Fake Member2 won't be added to the circle."),
+    ).toBeTruthy();
+  });
+
+  test('keeps the message when a rejection fails', async () => {
+    renderCircle(adminWithRequests, {
+      [REQUESTS_PATH]: () => jsonResponse(requestsPage()),
+      [`${REQUESTS_PATH}/${REQUEST_ID}/reject`]: () =>
+        apiError('FORBIDDEN', 'You must be an admin.', 403),
+    });
+
+    await screen.findByText('Fake Member1');
+    pressDecision('Reject');
+    fireEvent.changeText(
+      screen.getByLabelText('Message (optional)'),
+      'Try Elm Street.',
+    );
+    fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+
+    expect(await screen.findByTestId('confirm-dialog-error')).toHaveTextContent(
+      'You must be an admin.',
+    );
+    expect(screen.getByLabelText('Message (optional)').props.value).toBe(
+      'Try Elm Street.',
+    );
+    expect(screen.queryByTestId('join-request-error')).toBeNull();
+  });
 
   test('shows a failed decision on its row only', async () => {
     renderCircle(adminWithRequests, {

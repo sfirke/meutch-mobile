@@ -135,6 +135,27 @@ function Composer({
   );
 }
 
+function NoReplyNotice({
+  bottomInset,
+  thread,
+}: {
+  bottomInset: number;
+  thread: MessageThread;
+}) {
+  return (
+    <View
+      style={[styles.composer, { paddingBottom: spacing[12] + bottomInset }]}
+      testID="no-reply-notice"
+    >
+      <Text style={styles.noReply}>
+        {thread.context.kind === 'circle'
+          ? "Meutch sent this for the circle's admins. You can't reply to it."
+          : "This is an automated message, so you can't reply to it."}
+      </Text>
+    </View>
+  );
+}
+
 type ThreadListProps = {
   bottomInset: number;
   thread: MessageThread;
@@ -333,7 +354,9 @@ export function ThreadScreen() {
         ) : null}
       </QueryStateView>
 
-      {data ? (
+      {data && !data.can_reply ? (
+        <NoReplyNotice bottomInset={bottomInset} thread={data} />
+      ) : data ? (
         // Translates with the keyboard rather than relying on window resize,
         // which Android edge-to-edge no longer does. The opened offset drops
         // the safe-area padding the keyboard already covers.
@@ -389,6 +412,10 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: spacing[16],
+  },
+  noReply: {
+    color: colors.secondary,
+    ...typography.itemMeta,
   },
   partnerName: {
     color: colors.text,

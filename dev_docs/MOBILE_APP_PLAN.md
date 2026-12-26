@@ -42,6 +42,7 @@ Backend additions the mobile roadmap still needs, each noted on the PR that depe
 | Addition | Needed by |
 | --- | --- |
 | list a circle's pending join requests ([meutch#637](https://github.com/sfirke/meutch/pull/637)) | PR 12 |
+| `can_reply` on message threads ([meutch#654](https://github.com/sfirke/meutch/pull/654)); an optional `message` when rejecting a join request ([meutch#655](https://github.com/sfirke/meutch/pull/655)) | PR 12 follow-up |
 | loan extension requests (borrower asks, owner approves or denies); built on the web, needs API routes and schema fields | PR 14b |
 | circle recommendations and secret-circle lookup by ID | PR 17 |
 | an email confirmation endpoint, or a decision to open the web page | PR 17 |
@@ -230,6 +231,20 @@ Not included: entering coordinates by hand, regional circle settings (web-only),
 Verification: `npm run verify` (160 suites, 1704 tests). Against a local backend on meutch#637: create with coordinates 201 with `has_location: true`; a duplicate name 409; two join requests listed oldest first with `profile_viewable: true`, the list 403 for a member; approve and reject 200, approving again 400; make and remove admin 200; a multipart edit with a JPEG stored the photo and `delete_image` removed it; an unfindable address 200 with `geocoding_failed: true` and the old location kept; a missing address field 422 per field; a member's edit and removal 403; removing a member 200; the last member's leave 200 and the circle then 404. Headless web screenshots of circle detail as an admin (join requests, member actions, the leave dialog), the edit form with the address fields, the create form, and My circles with "Create a circle".
 
 Needs a human: the camera, library, and device-location flows on a device.
+
+### PR 12 Follow-Up: Join Decisions From The Circle's Admins
+
+Branch `join-decision-messages`. The backend now sends join decisions from a "Meutch Team" system account on behalf of the circle's admins ([meutch#654](https://github.com/sfirke/meutch/pull/654)), and an admin can include a message when rejecting ([meutch#655](https://github.com/sfirke/meutch/pull/655)).
+
+**Release order:** both backend PRs must be live before this ships. An older backend ignores the rejection message without an error, and still sends the decision under the admin's name.
+
+- thread: when `can_reply` is false, a short notice replaces the composer. A missing `can_reply` counts as true, so threads keep working on an older backend. The system account's `profile_viewable` is always false, so its name is not a link
+- circle admin: one line above the join requests says the decision goes out without the admin's name. Reject opens a dialog with an optional message (500 characters); Approve stays a single tap with no message, as on the web
+- shared: `ConfirmDialog` takes `children`, and avoids the keyboard when it has them
+
+Any later automated message, such as a moderation notice, gets the same treatment through `can_reply`; the app does not check for the system account itself.
+
+Needs a human: typing in the reject dialog on a device, to confirm the keyboard doesn't cover it.
 
 ### PR 13: Item Posting And Editing
 

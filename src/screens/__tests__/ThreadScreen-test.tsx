@@ -210,6 +210,34 @@ describe('<ThreadScreen />', () => {
     expect(screen.getByText('Loan request pending')).toBeTruthy();
   });
 
+  test.each([
+    [
+      'a circle decision',
+      {
+        item: null,
+        active_loan: null,
+        circle: {
+          id: CIRCLE_ID,
+          name: 'Oak Street',
+          circle_type: 'closed',
+          image_url: null,
+        },
+      },
+      "Meutch sent this for the circle's admins. You can't reply to it.",
+    ],
+    [
+      'any other automated message',
+      {},
+      "This is an automated message, so you can't reply to it.",
+    ],
+  ])('replaces the composer for %s', async (_label, overrides, notice) => {
+    renderThreadScreen({ thread: { ...overrides, can_reply: false } });
+
+    expect(await screen.findByText(notice)).toBeTruthy();
+    expect(screen.queryByLabelText('Message')).toBeNull();
+    expect(screen.queryByLabelText('Send')).toBeNull();
+  });
+
   test('links to the partner profile when viewable', async () => {
     renderThreadScreen({
       thread: { other_user: { ...otherUser, profile_viewable: true } },

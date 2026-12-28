@@ -42,7 +42,7 @@ Backend additions the mobile roadmap still needs, each noted on the PR that depe
 | Addition | Needed by |
 | --- | --- |
 | list a circle's pending join requests ([meutch#637](https://github.com/sfirke/meutch/pull/637)) | PR 12 |
-| `can_reply` on message threads ([meutch#654](https://github.com/sfirke/meutch/pull/654)); an optional `message` when rejecting a join request ([meutch#655](https://github.com/sfirke/meutch/pull/655)) | PR 12 follow-up |
+| `can_reply` on message threads and `is_system` on users ([meutch#654](https://github.com/sfirke/meutch/pull/654)); an optional `message` when rejecting a join request ([meutch#655](https://github.com/sfirke/meutch/pull/655)) | PR 12 follow-up |
 | loan extension requests (borrower asks, owner approves or denies); built on the web, needs API routes and schema fields | PR 14b |
 | circle recommendations and secret-circle lookup by ID | PR 17 |
 | an email confirmation endpoint, or a decision to open the web page | PR 17 |
@@ -234,15 +234,16 @@ Needs a human: the camera, library, and device-location flows on a device.
 
 ### PR 12 Follow-Up: Join Decisions From The Circle's Admins
 
-Branch `join-decision-messages`. The backend now sends join decisions from a "Meutch Team" system account on behalf of the circle's admins ([meutch#654](https://github.com/sfirke/meutch/pull/654)), and an admin can include a message when rejecting ([meutch#655](https://github.com/sfirke/meutch/pull/655)).
+Branch `join-decision-messages`. The backend now sends join decisions from a system account named "Meutch" on behalf of the circle's admins ([meutch#654](https://github.com/sfirke/meutch/pull/654)), and an admin can include a message when rejecting ([meutch#655](https://github.com/sfirke/meutch/pull/655)).
 
-**Release order:** both backend PRs must be live before this ships. An older backend ignores the rejection message without an error, and still sends the decision under the admin's name.
+**Release order:** both backend PRs must be live before this ships. An older backend ignores the rejection message without an error, and still sends the decision under the admin's name. Builds from before this change can't load an inbox that holds a join decision, because they reject the system account's blank last name, so testers need the new build as soon as meutch#654 is live.
 
 - thread: when `can_reply` is false, a short notice replaces the composer. A missing `can_reply` counts as true, so threads keep working on an older backend. The system account's `profile_viewable` is always false, so its name is not a link
 - circle admin: one line above the join requests says the decision goes out without the admin's name. Reject opens a dialog with an optional message (500 characters); Approve stays a single tap with no message, as on the web
 - shared: `ConfirmDialog` takes `children`, and avoids the keyboard when it has them
+- inbox and thread: a user with `is_system` gets the square logo as its avatar and an "Automated message" label. A missing `is_system` counts as false
 
-Any later automated message, such as a moderation notice, gets the same treatment through `can_reply`; the app does not check for the system account itself.
+Any later automated message, such as a moderation notice, gets the same treatment through `can_reply` and `is_system`.
 
 Needs a human: typing in the reject dialog on a device, to confirm the keyboard doesn't cover it.
 

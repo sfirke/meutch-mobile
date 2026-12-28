@@ -16,6 +16,7 @@ import {
 } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AutomatedLabel } from '../components/AutomatedLabel';
 import { Avatar } from '../components/Avatar';
 import { ErrorState } from '../components/ErrorState';
 import { GiveawayThreadBanner } from '../components/GiveawayThreadBanner';
@@ -328,6 +329,12 @@ export function ThreadScreen() {
           <Avatar size={32} user={data.other_user} />
           <Text style={styles.partnerName}>{data.other_user.full_name}</Text>
         </MemberPressable>
+      ) : data?.other_user.is_system ? (
+        <View style={styles.partnerRow}>
+          <Avatar size={32} user={data.other_user} />
+          <Text style={styles.partnerName}>{data.other_user.full_name}</Text>
+          <AutomatedLabel />
+        </View>
       ) : null}
 
       <QueryStateView

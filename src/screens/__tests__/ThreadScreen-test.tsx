@@ -250,10 +250,20 @@ describe('<ThreadScreen />', () => {
     expect(push).toHaveBeenCalledWith(`/user/${otherUser.id}`);
   });
 
+  test('labels a thread from the system account', async () => {
+    renderThreadScreen({
+      thread: { other_user: { ...otherUser, is_system: true } },
+    });
+
+    expect(await screen.findByText('Automated message')).toBeTruthy();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
   test('has no partner profile link when not viewable', async () => {
     renderThreadScreen();
 
     expect(await screen.findByText('Cordless drill')).toBeTruthy();
+    expect(screen.queryByText('Automated message')).toBeNull();
     expect(screen.queryByRole('link')).toBeNull();
   });
 

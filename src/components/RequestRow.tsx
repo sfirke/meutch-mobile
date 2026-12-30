@@ -4,6 +4,7 @@ import {
   SEEKING_LABELS,
   VISIBILITY_LABELS,
   describeRequestStatus,
+  formatFulfilledDate,
   formatRequestDate,
   type RequestSummary,
 } from '../lib/requests';
@@ -21,7 +22,7 @@ function getDateLine(request: RequestSummary, now: Date): string | null {
 
   if (status === 'fulfilled') {
     const fulfilledDate = request.fulfilled_at
-      ? formatRequestDate(request.fulfilled_at)
+      ? formatFulfilledDate(request.fulfilled_at)
       : null;
 
     return fulfilledDate ? `Found ${fulfilledDate}` : null;

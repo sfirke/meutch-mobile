@@ -11,6 +11,7 @@ import {
   fetchMyRequests,
   fetchRequestDetail,
   fetchRespondDraft,
+  formatFulfilledDate,
   formatRequestDate,
   fulfillRequest,
   isRequestExpired,
@@ -189,6 +190,18 @@ describe('formatRequestDate', () => {
 
   test('returns null for an unparseable value', () => {
     expect(formatRequestDate('soon')).toBeNull();
+  });
+});
+
+describe('formatFulfilledDate', () => {
+  test.each([0, 23])('uses the local day at %i:30', (hour) => {
+    const fulfilledAt = new Date(2026, 5, 2, hour, 30).toISOString();
+
+    expect(formatFulfilledDate(fulfilledAt)).toBe('Jun 2, 2026');
+  });
+
+  test('returns null for an unparseable value', () => {
+    expect(formatFulfilledDate('soon')).toBeNull();
   });
 });
 

@@ -276,7 +276,7 @@ describe('<CirclesScreen />', () => {
     pressSegment('Discover');
 
     await waitFor(() =>
-      expect(screen.queryByTestId('create-circle')).toBeNull(),
+      expect(screen.queryByTestId('create-circle')).not.toBeOnTheScreen(),
     );
     await settleDiscoverProbe(queryClient);
   });

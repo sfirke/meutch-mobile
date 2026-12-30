@@ -764,7 +764,7 @@ describe('<ItemDetailScreen /> owner actions', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => {
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen();
     });
     expectOnlyReads(authenticatedApiFetch);
     expect(mockBack).not.toHaveBeenCalled();

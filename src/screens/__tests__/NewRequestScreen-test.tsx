@@ -335,7 +335,7 @@ describe('new request screen', () => {
       'Melon baller, small',
     );
     await waitFor(() =>
-      expect(screen.queryByTestId('field-error-title')).toBeNull(),
+      expect(screen.queryByTestId('field-error-title')).not.toBeOnTheScreen(),
     );
     submit();
 

@@ -957,7 +957,7 @@ describe('<CircleDetailScreen /> join requests', () => {
 
     await waitFor(() => expect(requestCalls(apiFetch)).toHaveLength(2));
     await waitFor(() =>
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull(),
+      expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen(),
     );
     const [[path, init]] = writeCalls(apiFetch);
     expect(path).toBe(rejectPath);
@@ -1125,7 +1125,7 @@ describe('<CircleDetailScreen /> member actions', () => {
       expect(writeCalls(apiFetch)).toEqual([[adminPath, { method: 'POST' }]]),
     );
     await waitFor(() =>
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull(),
+      expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen(),
     );
   });
 

@@ -1,4 +1,6 @@
-import { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
+import DateTimePicker, {
+  DateTimePickerAndroid,
+} from '@react-native-community/datetimepicker';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Platform } from 'react-native';
 
@@ -101,6 +103,46 @@ describe('DateField', () => {
       expect(picker.props.minimumDate).toEqual(new Date(2026, 5, 1));
     });
 
+    test('passes the maximum to the picker alongside the minimum', () => {
+      render(
+        <DateField
+          field="due"
+          label="Due"
+          maximumDate="2026-12-01"
+          minimumDate="2026-06-01"
+          onChange={jest.fn()}
+          value="2026-06-03"
+        />,
+      );
+
+      fireEvent.press(screen.getByTestId('date-field-due'));
+
+      // The jest.setup.js stand-in only forwards some props to its View, so
+      // read what DateField passed from the picker element itself.
+      const picker = screen.UNSAFE_getByType(DateTimePicker);
+
+      expect(picker.props.minimumDate).toEqual(new Date(2026, 5, 1));
+      expect(picker.props.maximumDate).toEqual(new Date(2026, 11, 1));
+    });
+
+    test('leaves the maximum unset when none is given', () => {
+      render(
+        <DateField
+          field="due"
+          label="Due"
+          minimumDate="2026-06-01"
+          onChange={jest.fn()}
+          value={null}
+        />,
+      );
+
+      fireEvent.press(screen.getByTestId('date-field-due'));
+
+      expect(
+        screen.UNSAFE_getByType(DateTimePicker).props.maximumDate,
+      ).toBeUndefined();
+    });
+
     test('starts at the minimum date when nothing is chosen', () => {
       render(
         <DateField
@@ -189,6 +231,43 @@ describe('DateField', () => {
       expect(screen.queryByTestId('date-sheet-due')).toBeNull();
     });
 
+    test('passes the maximum to the system dialog', () => {
+      render(
+        <DateField
+          field="due"
+          label="Due"
+          maximumDate="2026-12-01"
+          minimumDate="2026-06-01"
+          onChange={jest.fn()}
+          value={null}
+        />,
+      );
+
+      fireEvent.press(screen.getByTestId('date-field-due'));
+
+      expect(openAndroid.mock.calls[0][0]).toMatchObject({
+        value: new Date(2026, 5, 1),
+        minimumDate: new Date(2026, 5, 1),
+        maximumDate: new Date(2026, 11, 1),
+      });
+    });
+
+    test('leaves the maximum unset when none is given', () => {
+      render(
+        <DateField
+          field="due"
+          label="Due"
+          minimumDate="2026-06-01"
+          onChange={jest.fn()}
+          value="2026-06-03"
+        />,
+      );
+
+      fireEvent.press(screen.getByTestId('date-field-due'));
+
+      expect(openAndroid.mock.calls[0][0].maximumDate).toBeUndefined();
+    });
+
     test('commits the picked date', () => {
       const onChange = jest.fn();
       render(
@@ -236,5 +315,23 @@ describe('DateField.web', () => {
     expect(screen.getByTestId('field-error-due')).toHaveTextContent(
       'Pick a later day',
     );
+  });
+
+  test('accepts the bounds without blocking typed dates', () => {
+    const onChange = jest.fn();
+    render(
+      <DateFieldWeb
+        field="due"
+        label="Due"
+        maximumDate="2026-12-01"
+        minimumDate="2026-06-01"
+        onChange={onChange}
+        value={null}
+      />,
+    );
+
+    fireEvent.changeText(screen.getByTestId('date-field-due'), '2027-01-15');
+
+    expect(onChange).toHaveBeenCalledWith('2027-01-15');
   });
 });

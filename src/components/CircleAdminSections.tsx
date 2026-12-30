@@ -22,6 +22,7 @@ import { useCircleJoinRequestsQuery } from '../query/useCircleJoinRequestsQuery'
 import { colors, radii, spacing, typography } from '../theme';
 import { Avatar } from './Avatar';
 import { ConfirmDialog } from './ConfirmDialog';
+import { FormTextField } from './FormTextField';
 import { MemberPressable } from './MemberPressable';
 import { OptionSheet, type OptionSheetOption } from './OptionSheet';
 
@@ -107,13 +108,22 @@ function JoinRequestRow({
   );
 }
 
+const MAX_REJECTION_MESSAGE_LENGTH = 500;
+
 /** An admin's list of pending join requests, with approve and reject. */
 export function JoinRequestsSection({ circle }: { circle: CircleDetail }) {
   const enabled = circle.is_admin && circle.pending_join_request_count > 0;
   const query = useCircleJoinRequestsQuery(circle.id, enabled);
   const decide = useJoinRequestDecisionMutation(circle.id);
+  const [rejecting, setRejecting] = useState<CircleJoinRequest | null>(null);
+  const [rejectionMessage, setRejectionMessage] = useState('');
 
   if (!enabled) return null;
+
+  const closeRejection = () => {
+    setRejecting(null);
+    decide.reset();
+  };
 
   const count = query.total ?? circle.pending_join_request_count;
   const decidingId = decide.isPending ? decide.variables?.requestId : undefined;
@@ -121,6 +131,11 @@ export function JoinRequestsSection({ circle }: { circle: CircleDetail }) {
   return (
     <View style={styles.section} testID="join-requests-section">
       <Text style={styles.sectionLabel}>{`Join requests (${count})`}</Text>
+      <Text style={styles.message}>
+        {
+          "Meutch sends your decision on behalf of the circle's admins, without your name."
+        }
+      </Text>
 
       {query.isPending ? (
         <ActivityIndicator
@@ -144,13 +159,22 @@ export function JoinRequestsSection({ circle }: { circle: CircleDetail }) {
           <JoinRequestRow
             busy={decide.isPending}
             error={
-              decide.isError && decide.variables?.requestId === request.id
+              decide.isError &&
+              decide.variables.decision === 'approve' &&
+              decide.variables.requestId === request.id
                 ? errorMessage(decide.error)
                 : null
             }
             key={request.id}
             onDecide={(decision) => {
-              decide.mutate({ requestId: request.id, decision });
+              if (decision === 'approve') {
+                decide.mutate({ requestId: request.id, decision });
+                return;
+              }
+
+              decide.reset();
+              setRejectionMessage('');
+              setRejecting(request);
             }}
             pendingDecision={
               decidingId === request.id
@@ -179,6 +203,44 @@ export function JoinRequestsSection({ circle }: { circle: CircleDetail }) {
           </Text>
         </Pressable>
       ) : null}
+
+      <ConfirmDialog
+        confirmLabel="Reject"
+        error={decide.isError ? errorMessage(decide.error) : null}
+        message={
+          rejecting
+            ? `${rejecting.user.full_name} won't be added to the circle.`
+            : undefined
+        }
+        onCancel={closeRejection}
+        onConfirm={() => {
+          if (!rejecting) return;
+          decide.mutate(
+            {
+              requestId: rejecting.id,
+              decision: 'reject',
+              message: rejectionMessage.trim() || undefined,
+            },
+            { onSuccess: closeRejection },
+          );
+        }}
+        pending={decide.isPending}
+        pendingLabel="Rejecting..."
+        title="Reject this request?"
+        visible={rejecting !== null}
+      >
+        <FormTextField
+          editable={!decide.isPending}
+          field="rejection-message"
+          hint="They'll see this as a message from the circle's admins."
+          label="Message (optional)"
+          maxLength={MAX_REJECTION_MESSAGE_LENGTH}
+          multiline
+          onChangeText={setRejectionMessage}
+          style={styles.rejectionInput}
+          value={rejectionMessage}
+        />
+      </ConfirmDialog>
     </View>
   );
 }
@@ -331,6 +393,11 @@ const styles = StyleSheet.create({
   primaryLabel: {
     color: colors.onPrimaryText,
     ...typography.buttonSmall,
+  },
+  rejectionInput: {
+    maxHeight: 160,
+    minHeight: 80,
+    textAlignVertical: 'top',
   },
   requestRow: {
     borderColor: colors.border,

@@ -92,6 +92,8 @@ export type MessageThread = {
   shared_circles: ConversationCircleContext[];
   context: ConversationContext;
   active_loan: ThreadActiveLoan | null;
+  /** False for automated messages, such as a circle's join decision. */
+  can_reply: boolean;
   /**
    * Excludes messages tied to a pending loan request, while the inbox's
    * `unread_count` includes them, so a row can still read as unread after the
@@ -336,6 +338,7 @@ export function parseMessageThread(value: unknown): MessageThread {
 
   const {
     active_loan: activeLoan,
+    can_reply: canReply,
     conversation_id: conversationId,
     has_unread_messages: hasUnreadMessages,
     messages,
@@ -357,6 +360,8 @@ export function parseMessageThread(value: unknown): MessageThread {
     active_loan: isPresent(activeLoan)
       ? parseThreadActiveLoan(activeLoan)
       : null,
+    // Older backends omit it, and every thread there takes replies.
+    can_reply: canReply !== false,
     has_unread_messages: hasUnreadMessages,
     messages: parseArray(messages, INVALID_THREAD).map(parseMessageSummary),
   };

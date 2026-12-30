@@ -42,9 +42,8 @@ Backend additions the mobile roadmap still needs, each noted on the PR that depe
 | Addition | Needed by |
 | --- | --- |
 | list a circle's pending join requests ([meutch#637](https://github.com/sfirke/meutch/pull/637)) | PR 12 |
+| `can_reply` on message threads and `is_system` on users ([meutch#654](https://github.com/sfirke/meutch/pull/654)); an optional `message` when rejecting a join request ([meutch#655](https://github.com/sfirke/meutch/pull/655)) | PR 12 follow-up |
 | loan extension requests (borrower asks, owner approves or denies); built on the web, needs API routes and schema fields | PR 14b |
-| circle recommendations and secret-circle lookup by ID | PR 17 |
-| an email confirmation endpoint, or a decision to open the web page | PR 17 |
 | `GET /categories/<id>/items`, `GET /tags/<id>/items` | PR 18 |
 | share-token generation and `share_token` on item detail and loan requests | Later |
 | reject selecting a giveaway recipient while one is pending pickup (a bug, see PR 15) | PR 15 follow-up |
@@ -113,7 +112,7 @@ Requests reach members through the home feed, as on the web, so there is no sepa
 - request detail (`GET /requests/<id>`), opened from feed request cards and from a thread's request context
 - message the requester (`POST /messages` with `request_id`), which opens the thread
 - the owner sees conversations about the request, each opening its thread
-- offering an item, fulfill, edit, and delete point to the web until PR 16
+- offering an item, fulfill, edit, and delete pointed to the web until PR 16
 
 ### PR 8: Filters And Sorting
 
@@ -231,6 +230,21 @@ Verification: `npm run verify` (160 suites, 1704 tests). Against a local backend
 
 Needs a human: the camera, library, and device-location flows on a device.
 
+### PR 12 Follow-Up: Join Decisions From The Circle's Admins
+
+Branch `join-decision-messages`. The backend now sends join decisions from a system account named "Meutch" on behalf of the circle's admins ([meutch#654](https://github.com/sfirke/meutch/pull/654)), and an admin can include a message when rejecting ([meutch#655](https://github.com/sfirke/meutch/pull/655)).
+
+**Release order:** both backend PRs must be live before this ships. An older backend ignores the rejection message without an error, and still sends the decision under the admin's name. Builds from before this change can't load an inbox that holds a join decision, because they reject the system account's blank last name, so testers need the new build as soon as meutch#654 is live.
+
+- thread: when `can_reply` is false, a short notice replaces the composer. A missing `can_reply` counts as true, so threads keep working on an older backend. The system account's `profile_viewable` is always false, so its name is not a link
+- circle admin: one line above the join requests says the decision goes out without the admin's name. Reject opens a dialog with an optional message (500 characters); Approve stays a single tap with no message, as on the web
+- shared: `ConfirmDialog` takes `children`, and avoids the keyboard when it has them
+- inbox and thread: a user with `is_system` gets the square logo as its avatar and an "Automated message" label. A missing `is_system` counts as false
+
+Any later automated message, such as a moderation notice, gets the same treatment through `can_reply` and `is_system`.
+
+Needs a human: typing in the reject dialog on a device, to confirm the keyboard doesn't cover it.
+
 ### PR 13: Item Posting And Editing
 
 Split into a backend PR and three mobile PRs: 13a (create, edit, delete with the text fields), 13b (photos), and 13c (a Create menu on every tab), the latter two stacked on 13a. Photos come from the library and the camera; reordering is hand-built drag and drop on the installed gesture-handler and reanimated, with no sortable library.
@@ -347,16 +361,57 @@ Follow-ups:
 
 ### PR 16: Request Writes
 
-- create, edit, and delete requests
-- "Create a request" joins the Create menu from PR 13c
-- respond with one of my items (`/requests/<id>/respond/<item_id>`), fulfill
+Branch `claude/pensive-sagan-5lz3h5`. Mobile-only: every route was already in `/api/v1` (`app/api/v1/requests.py`). No new dependencies. Built by an orchestrating agent that delegated each stage to subagents and checked each stage before the next.
+
+- [x] Stage 1, foundations: `createRequest`, `updateRequest`, `deleteRequest`, `fulfillRequest`, `fetchRespondDraft`, `respondToRequest` in `src/lib/requests.ts`, with `toRequestPayload` sending exactly the five schema fields (PATCH is a full replace and unknown keys are a 422); `canEditRequest`, `canFulfillRequest`, `canDeleteRequest`, `canOfferItem` decide which buttons show, and the server's 403, 409, and 400 messages show as returned; `addCalendarMonths` clamps like `relativedelta`, so the picker's six-month limit matches the server's; `maximumDate` on `DateField` (native only; the web input enforces neither limit); `src/query/requestCacheUpdates.ts`
+- [x] Stage 2: `useRequestWriteMutation` (create or update), `useDeleteRequestMutation`, `useFulfillRequestMutation`, `useRespondDraftQuery`, `useRespondToRequestMutation`; `RequestForm` with the web form's labels, help text, and limits, defaulting to My circles when the profile has no location; `DisableOverlay` moved to its own component, shared with `ItemForm`
+- [x] Stage 3: `/request/new` ("Need something?") and `/request/[id]/edit`; `RequestOwnerActions` on request detail (Edit, Mark as found, Delete, each confirmed); "Offer one of my items" opens `/request/[id]/offer` (Lending and Giving away from My items) and then `/request/[id]/offer/[itemId]`, which shows the server's suggested message, editable, with any seeking-mismatch or visibility-gap warning, and opens the thread on send; "Create a request" in the Create menu, which My requests now shows, and an empty-state button there; request detail refreshes on focus and pads for the home indicator; `webOnly.ts` removed
+- [x] Stage 4: independent review, web screenshots, checks against a local backend, fixes, draft PR
+
+Duplicate posts: request create and respond have no idempotency token on the server, unlike item create. The mutations never retry, and when a write's outcome is unknown (timeout, dropped connection, unreadable reply, or 5xx; `isUnconfirmedWriteError`) the screen says it may have gone through, disables the submit button, links to My requests or the inbox, and lets the member leave without a discard prompt.
+
+Changes from the plan: the seeking choice reads Either, Loan, Giveaway, since the web's longer labels wrapped in three segments; visibility reads My circles and Public, as on the web; the expiry picker's limits use the UTC date, which matches the server and `isRequestExpired`; edit and offer show only while the status is `open` (the parser maps `deleted` and unknown statuses to `null`); a delete that returns 404 or 409 refetches the detail into its "gone" state; the offer picker also hides claimed giveaways, which the server's `active_giveaways` already leaves out.
+
+Verification: `npm run verify` (179 suites, 2013 tests). Headless web screenshots with stubbed API data of the new form (default, a 422 on the expiry date, Public disabled without a location), the edit form, request detail as the owner of an open, expired, and found request, the Mark as found dialog, the delete dialog showing a 409, the Create menu with both rows, the empty My requests, request detail as a non-owner with "Offer one of my items", the offer picker, and the offer screen with both warnings. Against a local backend on meutch `main` with seeded users: create 201; public without a location 400; 422 for a past date, six months plus a day (exactly six months 201), an unknown key, and a blank title; full PATCH 200 and a title-only PATCH 422; respond draft 200 and respond 201 with the message in the owner's conversations; respond to your own request 400; fulfill 200, again 409, then PATCH 409 and respond 400 "This request is no longer open."; delete 200, then GET 404 and delete 409; another member's PATCH and DELETE 403.
+
+Needs a human: device QA on iOS and Android (no native modules added, so no new build): the date picker's minimum and maximum, the keyboard over the description, and the discard guard on swipe-back.
+
+Follow-ups:
+- Backend: an optional `creation_token` on `POST /requests` and on respond, like item create, so a retry after a timeout cannot post twice.
+- Backend: request expiry is validated against the server's `date.today()`; `datetime.now(UTC).date()` would match the stored UTC expiry.
+- Backend: omitting `description` from a PATCH clears it; the app always sends it.
+- App: the header "+" on the My items and My requests stacks sits close to the right edge on web; the tab layout sets a `headerRightContainerStyle` that those stacks lack.
 
 ### PR 17: Sign Up And Onboarding
 
-- sign up (`POST /auth/register`)
-- email confirmation: the web confirms through a page with a button and there is no API endpoint, so either open that page or add a backend route
-- new members with no circles land on circle discovery with recommendations and pinned regional circles, as on the web. Backend: no recommendations endpoint.
-- find a secret circle by its ID. Backend: `GET /circles/<id>` returns not-found for secret circles to non-members.
+Sign up with email confirmation, onboarding for members with no circles, and finding a secret circle by its ID. Needs backend [meutch#642](https://github.com/sfirke/meutch/pull/642), which must merge first: the app always sends `age_confirm`, which the current API rejects as an unknown field.
+
+Decisions: email confirmation opens the web page (no backend confirm route, no deep links); the age confirmation is a required `age_confirm: true` on register with the web form's wording; a signed-in non-member can open a secret circle's detail by exact ID, as on the web, without seeing its members; sign up offers all three location methods (current device location, address, skip).
+
+#### Backend ([meutch#642](https://github.com/sfirke/meutch/pull/642), must merge first)
+
+- [x] `POST /auth/register` requires `age_confirm: true`; missing, null, or false is a 422 on the field with the web form's message, now a shared constant
+- [x] `GET /circles/recommendations?limit=1..4` (default 4) returns `{recommendations: [{circle, join_label, activity_text}]}` from the web's onboarding helper, pinned regional circles first; never secret circles or circles already joined
+- [x] `GET /circles/<id>` shows a secret circle to a signed-in non-member with `can_view_members: false`, no members, and their own pending request; `join-requests` stays 404 and secret circles stay out of every list
+- [x] tests, `CHANGELOG.md`
+
+#### Mobile
+
+- [x] Stage 1, foundations: `src/lib/registration.ts` (payload per location method, 201 parser, 409 `email_status`) and `useRegisterMutation` on the bare fetch; `buildWebUrl` derived from the API base for the Terms link; `fetchCircleRecommendations`, `circleKeys.recommendations`, `useCircleRecommendationsQuery`; a secret circle reads "Request to join" for a non-member; `LocationMethodFields`, a controlled method picker, device button, and address fields shared with the location screen
+- [x] Stage 2, screens: `SignUpScreen` at `/sign-up` (names, email, password with show and hide, location, the age box with a Terms link; client checks for blanks, password length, the unticked box, and an unlocated device; server field errors under their fields; 409 unconfirmed with resend, 409 confirmed with sign in and forgot password; "Check your email" with resend, Go to sign in with the email prefilled, and a hint to set a location later after skip or a failed geocode) and "Create an account" on sign in; after a fresh sign in a member with no circles lands on `/circles?view=discover`, others and a failed check on the Feed; Discover's "Recommended for you" (a featured card, then smaller ones, with activity text, the regional badge, and the server's join label), a "Set your location" hint, and "Have a circle ID?"; Browse's join button opens Discover; the Feed's join prompt with one suggestion; circle detail's 404 copy covers a mistyped ID, and a secret non-member sees "Join to see who's here"
+- [x] Stage 3: assembled, independent review, screenshots, an end-to-end run against a local backend, draft PR ([#38](https://github.com/sfirke/meutch-mobile/pull/38))
+
+Changes from the plan: the landing decision treats a status that turns signed-in while the auth layout is on screen as a fresh sign in, since the root navigator renders nothing during a restore, and seeds the has-circles cache with its answer; joining an open circle from a recommendation opens its detail (the card would vanish from the refreshed list), and "Request to join" opens detail with the message box already open; recommendations fail quietly so the rest of Discover still works; a malformed 201 on sign up is shown as unreadable rather than inviting a retry, since the account already exists; the review's fixes: leaving your last circle refreshes the has-circles check so the Feed prompt appears, a failed re-locate keeps the coordinates already found, a recommendation with a pending request says "Request pending", the check-your-email copy no longer names meutch.com, and the current-location option in the sign-up picker reads "Locate me" so the three options fit on a phone.
+
+Verification: `npm run verify` (175 suites, 1953 tests). Backend `tests/unit` 946 passed and `tests/integration` 1082 passed. Headless web screenshots (stubbed API) of the sign-up form empty, with client errors, with server field errors, both 409 cards, and "Check your email"; Discover with recommendations and the location hint; the circle ID sheet with an error; a secret circle as a non-member; the Feed's join prompt. Against a local backend on meutch#642 with seeded data: sign up with current location (201, `coordinates` sent), address (201, `geocoding_failed` true since the sandbox reaches no geocoder, with the matching hint), and skip (201); a duplicate unconfirmed email showed its card and a duplicate confirmed email showed sign in and forgot password; an implausible first name showed the server's message on the field; a short password and an unticked box made no request; resend reached the server (503 locally because no mail service is configured, shown as an error). Accounts were confirmed through the logged confirmation links (the web page's GET then POST). Signing in landed on Discover with a nearby regional circle pinned first; joining it opened its detail as a member; a closed circle's request was sent with a message; a secret circle's ID typed in upper case with spaces opened it without members, and its request was sent; the Feed showed the join prompt; signing in again with a circle landed on the Feed.
+
+Needs a human: meutch#642 must merge before this PR. On a device: the keyboard over the long sign-up form, the device location permission prompt and a denial, password autofill and saving a new password, and the real confirmation email end to end (staging sends no email). No native modules are added, so no new build is needed.
+
+Follow-ups:
+- Backend: the recommendation `join_label` ignores a pending request (the app now shows "Request pending" from `has_pending_join_request`).
+- App: Expo web needs `react-native-web` and a web session store to run from the repo; screenshots in this PR used a scratch copy with both.
+- App: the forgot-password screen also says the link opens meutch.com, which is wrong on staging and local builds.
+- Docs: the README's "Still on meutch.com" line predates PRs 12 and 14.
 
 ### PR 18: Category And Tag Browse
 

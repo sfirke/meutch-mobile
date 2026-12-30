@@ -212,3 +212,27 @@ export class UnreadableResponseError extends Error {
 export function isApiError(error: unknown): error is ApiError {
   return error instanceof ApiError;
 }
+
+// Raised by the session layer before or instead of sending the request.
+// Matched by name: session.ts imports this module, so importing the classes
+// here would create a cycle.
+const SESSION_ERROR_NAMES = new Set([
+  'SessionExpiredError',
+  'SessionRequiredError',
+]);
+
+/**
+ * True when a failed write may still have reached the server: a timeout, a
+ * dropped connection, a 2xx body the app could not parse, or a 5xx (which a
+ * proxy can return after the backend committed). A 4xx means the server
+ * refused it, and a session error means the write was never sent. Writes
+ * without an idempotency token use this to tell the member to check before
+ * trying again rather than resubmitting.
+ */
+export function isUnconfirmedWriteError(error: unknown): boolean {
+  if (isApiError(error)) {
+    return error.status >= 500;
+  }
+
+  return !(error instanceof Error && SESSION_ERROR_NAMES.has(error.name));
+}

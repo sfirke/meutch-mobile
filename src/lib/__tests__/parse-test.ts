@@ -61,6 +61,29 @@ describe('parseUserSummary', () => {
     expect(user.profile_viewable).toBe(true);
   });
 
+  test('accepts a blank last name', () => {
+    const user = parseUserSummary(
+      createUserPayload({ last_name: '', full_name: 'Meutch' }),
+      MESSAGE,
+    );
+
+    expect(user.last_name).toBe('');
+  });
+
+  test.each([
+    [true, true],
+    [false, undefined],
+    [undefined, undefined],
+    ['yes', undefined],
+  ])('parses is_system %p as %p', (value, expected) => {
+    const user = parseUserSummary(
+      createUserPayload({ is_system: value }),
+      MESSAGE,
+    );
+
+    expect(user.is_system).toBe(expected);
+  });
+
   test('normalizes a relative profile image url to null', () => {
     const user = parseUserSummary(
       createUserPayload({ profile_image_url: '/static/img/default.png' }),

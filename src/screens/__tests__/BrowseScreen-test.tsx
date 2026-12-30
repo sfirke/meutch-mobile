@@ -302,7 +302,7 @@ describe('<BrowseScreen />', () => {
     expect(await screen.findByText('Cordless drill')).toBeTruthy();
   });
 
-  test('explains circle membership when the member belongs to no circles', async () => {
+  test('explains circle membership when the member belongs to no circles, and opens Discover', async () => {
     routeApi({
       items: () => jsonResponse(buildItemsPage([])),
       circles: () => jsonResponse(buildCirclesPage(0)),
@@ -316,7 +316,7 @@ describe('<BrowseScreen />', () => {
 
     fireEvent.press(screen.getByRole('button', { name: 'Find circles' }));
 
-    expect(mockNavigate).toHaveBeenCalledWith('/circles');
+    expect(mockNavigate).toHaveBeenCalledWith('/circles?view=discover');
   });
 
   test('shows the nothing-shared state when the member has circles', async () => {

@@ -1,4 +1,9 @@
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react-native';
 import { useRouter } from 'expo-router';
 
 import MockFontAwesome6 from '../../test-utils/mockFontAwesome6';
@@ -26,13 +31,17 @@ describe('<CreateMenu />', () => {
     expect(screen.queryByText('List an item')).toBeNull();
   });
 
-  test('opens the sheet with a List an item row', () => {
+  test('opens the sheet with List an item, then Create a request', () => {
     render(<CreateMenu />);
 
     fireEvent.press(screen.getByRole('button', { name: 'Create' }));
 
     expect(screen.getByRole('header', { name: 'Create' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'List an item' })).toBeTruthy();
+    const sheet = within(screen.getByTestId('option-sheet'));
+    const rows = sheet.getAllByRole('button');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('List an item');
+    expect(rows[1]).toHaveTextContent('Create a request');
     expect(screen.queryByRole('button', { selected: true })).toBeNull();
   });
 
@@ -43,6 +52,16 @@ describe('<CreateMenu />', () => {
     fireEvent.press(screen.getByRole('button', { name: 'List an item' }));
 
     expect(mockedPush).toHaveBeenCalledWith('/item/new');
+    expect(screen.queryByTestId('option-sheet')).toBeNull();
+  });
+
+  test('Create a request opens the new request form and closes the sheet', () => {
+    render(<CreateMenu />);
+
+    fireEvent.press(screen.getByRole('button', { name: 'Create' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Create a request' }));
+
+    expect(mockedPush).toHaveBeenCalledWith('/request/new');
     expect(screen.queryByTestId('option-sheet')).toBeNull();
   });
 

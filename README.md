@@ -8,13 +8,13 @@ The app is a working client for most of Meutch. A few actions still link out to 
 
 - Feed and Browse with search, filters, and sorting; item detail
 - Messaging, with inbox management (archive, read state, bulk actions)
-- Circles: browse, join, and request to join
+- Circles: browse, join, request to join, recommendations for new members, and open a circle by ID
 - Requests, loans, and "My activity" (items, loans, requests)
 - Item posting and editing, with photos
 - Profile editing (photo, name, links, location) and member profiles
-- Account recovery (forgot password, resend confirmation) and account deletion
+- Sign up, account recovery (forgot password, resend confirmation), and account deletion
 
-Still on meutch.com: loan actions, circle admin and leave, circle creation and invitations, and sign up.
+Still on meutch.com: loan actions, circle admin and leave, circle creation and invitations.
 
 The session layer uses secure JWT persistence via Expo Secure Store, login/refresh/logout/restore against `/api/v1/auth`, and a token-injecting fetch wrapper so components never read tokens directly. See [Auth Flow](#auth-flow).
 

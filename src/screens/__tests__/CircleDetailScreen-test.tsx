@@ -386,6 +386,58 @@ describe('<CircleDetailScreen /> membership states', () => {
   });
 });
 
+describe('<CircleDetailScreen /> secret circles and request links', () => {
+  test('shows a secret circle to a non-member without its members', async () => {
+    const { apiFetch } = renderCircle({
+      circle_type: 'secret',
+      requires_join_approval: true,
+      can_view_members: false,
+      members: [],
+      members_total: 8,
+      member_count: 8,
+    });
+
+    expect(await screen.findByText('Oak Street Tool Library')).toBeTruthy();
+    expect(screen.getByText('Secret circle')).toBeTruthy();
+    expect(screen.getByText("Join to see who's here")).toBeTruthy();
+    expect(screen.queryByText(/Fake Member/)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Request to join' }),
+    ).toBeTruthy();
+    // Only the detail read; never the admin-only join-request list.
+    expect(apiFetch.mock.calls.map(([path]) => path)).toEqual([DETAIL_PATH]);
+  });
+
+  test('a request link opens the message box straight away', async () => {
+    const apiFetch = buildApi(
+      buildCircle({ circle_type: 'closed', can_view_members: false }),
+    );
+
+    mockSession({ authenticatedApiFetch: apiFetch as unknown as ApiFetch });
+    jest
+      .mocked(useLocalSearchParams)
+      .mockReturnValue({ id: CIRCLE_ID, intent: 'request' });
+    renderWithProviders(<CircleDetailScreen />);
+
+    expect(await screen.findByLabelText('Message to the admins')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Send request' })).toBeTruthy();
+    expect(writeCalls(apiFetch)).toHaveLength(0);
+  });
+
+  test('a request link does not open the box for a member', async () => {
+    const apiFetch = buildApi(buildCircle({ is_member: true }));
+
+    mockSession({ authenticatedApiFetch: apiFetch as unknown as ApiFetch });
+    jest
+      .mocked(useLocalSearchParams)
+      .mockReturnValue({ id: CIRCLE_ID, intent: 'request' });
+    renderWithProviders(<CircleDetailScreen />);
+
+    expect(await screen.findByText("You're a member")).toBeTruthy();
+    expect(screen.queryByLabelText('Message to the admins')).toBeNull();
+  });
+});
+
 describe('<CircleDetailScreen /> joining', () => {
   test('joins an open circle and confirms it', async () => {
     const { apiFetch, queryClient } = renderCircle(
@@ -605,7 +657,7 @@ describe('<CircleDetailScreen /> joining', () => {
 });
 
 describe('<CircleDetailScreen /> errors', () => {
-  test('explains a 404 without a retry and without saying deleted', async () => {
+  test('explains a 404 as a mistyped ID or old link, without a retry', async () => {
     const apiFetch = buildFailingApi(() =>
       apiError('NOT_FOUND', 'Circle not found.', 404),
     );
@@ -614,10 +666,9 @@ describe('<CircleDetailScreen /> errors', () => {
 
     expect(await screen.findByText("This circle isn't available")).toBeTruthy();
     expect(
-      screen.getByText('It may be private, or the link may be out of date.'),
+      screen.getByText(/^Check the circle ID and try again\./),
     ).toBeTruthy();
     expect(screen.queryByLabelText('Try again')).toBeNull();
-    expect(screen.queryByText(/deleted/i)).toBeNull();
     expect(lastTitle()).toBe('Circle');
   });
 

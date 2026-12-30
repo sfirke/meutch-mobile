@@ -10,6 +10,8 @@ export type { DateFieldProps } from './DateField';
 
 // Web is only the screenshot target: a plain `YYYY-MM-DD` text input that
 // commits once the text parses, so partial typing never clears the value.
+// `minimumDate` and `maximumDate` are not enforced here (a text input has no
+// range); the form's own validation and the server's 422 cover web.
 export function DateField({
   label,
   value,

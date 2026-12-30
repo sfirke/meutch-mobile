@@ -36,6 +36,15 @@ describe('<Avatar />', () => {
     expect(screen.getByText('?')).toBeTruthy();
   });
 
+  test('renders the logo instead of initials for the system account', () => {
+    render(
+      <Avatar user={{ ...ada, profile_image_url: null, is_system: true }} />,
+    );
+
+    expect(screen.getByTestId('avatar-system')).toBeTruthy();
+    expect(screen.queryByTestId('avatar-initials')).toBeNull();
+  });
+
   test('prefixes the initials testID with a custom testID', () => {
     render(
       <Avatar

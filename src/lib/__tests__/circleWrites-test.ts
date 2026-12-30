@@ -331,6 +331,24 @@ describe('decideJoinRequest', () => {
     },
   );
 
+  test('sends a rejection message', async () => {
+    const fetchImpl = okFetch({
+      join_request: { id: REQUEST_ID, status: 'rejected' },
+    });
+
+    await decideJoinRequest(
+      fetchImpl,
+      CIRCLE_ID,
+      REQUEST_ID,
+      'reject',
+      'Try the Elm Street circle.',
+    );
+
+    expect(getRequestBody(fetchImpl.mock.calls[0][1])).toEqual({
+      message: 'Try the Elm Street circle.',
+    });
+  });
+
   test('wraps an unreadable success body in UnreadableResponseError', async () => {
     await expect(
       decideJoinRequest(

@@ -48,4 +48,49 @@ describe('runtime config', () => {
       'https://mobile-int-api.example.com/api/v1/feed',
     );
   });
+  describe('buildWebUrl', () => {
+    test.each([
+      ['local', 'http://10.0.2.2:5000/terms'],
+      ['integration', 'https://staging.meutch.com/terms'],
+      ['production', 'https://meutch.com/terms'],
+    ])('maps the %s API base to its web origin', (name, expected) => {
+      process.env.EXPO_PUBLIC_ENV_NAME = name;
+
+      const { buildWebUrl } = loadEnvModule();
+
+      expect(buildWebUrl('/terms')).toBe(expected);
+    });
+
+    test('follows a per-environment base URL setting', () => {
+      process.env.EXPO_PUBLIC_ENV_NAME = 'local';
+      process.env.EXPO_PUBLIC_LOCAL_API_BASE_URL =
+        'http://192.168.1.20:5000/api/v1';
+
+      const { buildWebUrl } = loadEnvModule();
+
+      expect(buildWebUrl('/terms')).toBe('http://192.168.1.20:5000/terms');
+    });
+
+    test('handles a trailing slash on the override and a bare path', () => {
+      process.env.EXPO_PUBLIC_API_BASE_URL =
+        'https://mobile-int-api.example.com/api/v1/';
+
+      const { buildWebUrl } = loadEnvModule();
+
+      expect(buildWebUrl('terms')).toBe(
+        'https://mobile-int-api.example.com/terms',
+      );
+      expect(buildWebUrl('/privacy')).toBe(
+        'https://mobile-int-api.example.com/privacy',
+      );
+    });
+
+    test('keeps a base URL without the API suffix as is', () => {
+      process.env.EXPO_PUBLIC_API_BASE_URL = 'https://example.com/';
+
+      const { buildWebUrl } = loadEnvModule();
+
+      expect(buildWebUrl('/terms')).toBe('https://example.com/terms');
+    });
+  });
 });

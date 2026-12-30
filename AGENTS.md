@@ -45,6 +45,10 @@ docs, commits, and PRs:
 - Planning docs in `dev_docs/` are public. Keep them free of private
   business details, credentials, and unannounced third-party information.
 
+## UI
+
+Follow [STYLE_GUIDE.md](STYLE_GUIDE.md) for any change to a screen or component.
+
 ## Commits and PRs
 
 Commit messages and PR descriptions are public and permanent. Describe the

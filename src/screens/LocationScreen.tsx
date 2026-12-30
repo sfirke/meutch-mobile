@@ -1,18 +1,20 @@
 import { Stack } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import type { TextInputProps } from 'react-native';
 import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { ConfirmDialog } from '../components/ConfirmDialog';
-import { FormTextField } from '../components/FormTextField';
 import { Icon } from '../components/Icon';
+import {
+  LocationMethodFields,
+  emptyAddress,
+  useDeviceLocation,
+  type LocationFieldsValue,
+} from '../components/LocationMethodFields';
 import { QueryStateView } from '../components/QueryStateView';
 import { RequestTimeoutError } from '../lib/api';
-import { readDeviceCoordinates } from '../lib/deviceLocation';
 import { describeError } from '../lib/errorCopy';
 import {
-  ADDRESS_FIELD_LABELS,
   ADDRESS_FIELDS,
   describeLocationResult,
   type AddressField,
@@ -33,40 +35,7 @@ const PRIVACY_NOTE =
 
 const RATE_NOTE = 'Location updates are limited to once per day.';
 
-const ADDRESS_HINT =
-  "Meutch uses the address once to find your point on the map and doesn't keep it.";
-
-const DEVICE_ERRORS = {
-  denied:
-    "Meutch doesn't have permission to use your location. Allow it in your device settings, or enter an address below.",
-  unavailable:
-    "We couldn't get your current location. Check that location services are on, or enter an address below.",
-};
-
-const EMPTY_ADDRESS: AddressInput = {
-  street: '',
-  city: '',
-  state: '',
-  zip_code: '',
-  country: '',
-};
-
-const INPUT_PROPS: Record<AddressField, TextInputProps> = {
-  street: {
-    autoComplete: 'street-address',
-    textContentType: 'fullStreetAddress',
-  },
-  city: {
-    autoComplete: 'postal-address-locality',
-    textContentType: 'addressCity',
-  },
-  state: {
-    autoComplete: 'postal-address-region',
-    textContentType: 'addressState',
-  },
-  zip_code: { autoComplete: 'postal-code', textContentType: 'postalCode' },
-  country: { autoComplete: 'country', textContentType: 'countryName' },
-};
+const EMPTY_ADDRESS: AddressInput = emptyAddress();
 
 function describeLocation(profile: UserProfile): string {
   if (profile.has_location) {
@@ -103,8 +72,8 @@ function LocationForm({ profile, refetchProfile }: LocationFormProps) {
   const [address, setAddress] = useState<AddressInput>(EMPTY_ADDRESS);
   const [missing, setMissing] = useState<AddressField[]>([]);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
-  const [locating, setLocating] = useState(false);
-  const [deviceError, setDeviceError] = useState<string | null>(null);
+  const device = useDeviceLocation();
+  const { locating } = device;
 
   const { data, error, isPending, variables } = updateLocation;
   const removing = variables === 'remove';
@@ -131,40 +100,37 @@ function LocationForm({ profile, refetchProfile }: LocationFormProps) {
     });
   };
 
-  const handleUseDevice = async () => {
-    updateLocation.reset();
-    setDeviceError(null);
-    setLocating(true);
+  const handleFieldsChange = (next: LocationFieldsValue) => {
+    if (next.location_method === 'coordinates') {
+      if (next.latitude !== null && next.longitude !== null) {
+        submit({ latitude: next.latitude, longitude: next.longitude });
+      }
+    } else if (next.location_method === 'address') {
+      const { location_method: _method, ...nextAddress } = next;
+      const changed = ADDRESS_FIELDS.filter(
+        (field) => nextAddress[field] !== address[field],
+      );
 
-    const located = await readDeviceCoordinates();
+      if (data || error) {
+        updateLocation.reset();
+      }
 
-    setLocating(false);
-
-    if (located.kind === 'located') {
-      submit(located.coordinates);
-    } else {
-      setDeviceError(DEVICE_ERRORS[located.kind]);
+      setMissing((current) =>
+        current.filter((name) => !changed.includes(name)),
+      );
+      setAddress(nextAddress);
     }
   };
 
   const handleSave = () => {
     const blank = ADDRESS_FIELDS.filter((field) => !address[field].trim());
 
-    setDeviceError(null);
+    device.clearError();
     setMissing(blank);
 
     if (blank.length === 0) {
       submit(address);
     }
-  };
-
-  const handleChange = (field: AddressField, value: string) => {
-    if (data || error) {
-      updateLocation.reset();
-    }
-
-    setMissing((current) => current.filter((name) => name !== field));
-    setAddress((current) => ({ ...current, [field]: value }));
   };
 
   const validation = readValidationErrors(error, ADDRESS_FIELDS);
@@ -219,49 +185,21 @@ function LocationForm({ profile, refetchProfile }: LocationFormProps) {
       <Text style={styles.note}>{PRIVACY_NOTE}</Text>
       <Text style={styles.note}>{RATE_NOTE}</Text>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ disabled: busy }}
-        disabled={busy}
-        onPress={() => {
-          void handleUseDevice();
-        }}
-        style={({ pressed }) => [
-          styles.saveButton,
-          (busy || pressed) && styles.disabled,
-        ]}
-      >
-        <Text style={styles.saveLabel}>
-          {locating || (isPending && fromDevice)
-            ? 'Finding your location...'
-            : 'Use my current location'}
-        </Text>
-      </Pressable>
-      {deviceError ? (
-        <Text style={styles.errorText} testID="location-device-error">
-          {deviceError}
-        </Text>
-      ) : null}
-      {fromDevice ? outcome : null}
-
-      <View style={styles.section}>
-        <Text style={styles.sectionLabel}>Or enter an address</Text>
-        <Text style={styles.note}>{ADDRESS_HINT}</Text>
-        {ADDRESS_FIELDS.map((field) => (
-          <FormTextField
-            autoCorrect={false}
-            {...INPUT_PROPS[field]}
-            error={
-              missing.includes(field) ? 'Required' : validation.fields[field]
-            }
-            field={field}
-            key={field}
-            label={ADDRESS_FIELD_LABELS[field]}
-            onChangeText={(value) => handleChange(field, value)}
-            value={address[field]}
-          />
-        ))}
-      </View>
+      <LocationMethodFields
+        device={device}
+        deviceFooter={fromDevice ? outcome : null}
+        devicePending={isPending && fromDevice}
+        disabled={isPending}
+        errors={Object.fromEntries(
+          ADDRESS_FIELDS.map((field) => [
+            field,
+            missing.includes(field) ? 'Required' : validation.fields[field],
+          ]),
+        )}
+        onChange={handleFieldsChange}
+        onLocateStart={() => updateLocation.reset()}
+        value={{ location_method: 'address', ...address }}
+      />
 
       {fromDevice ? null : outcome}
 
@@ -288,7 +226,7 @@ function LocationForm({ profile, refetchProfile }: LocationFormProps) {
           disabled={busy}
           onPress={() => {
             updateLocation.reset();
-            setDeviceError(null);
+            device.clearError();
             setConfirmingRemove(true);
           }}
           style={({ pressed }) => [
@@ -412,13 +350,5 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
-  },
-  section: {
-    gap: spacing[8],
-    paddingTop: spacing[12],
-  },
-  sectionLabel: {
-    color: colors.secondary,
-    ...typography.label,
   },
 });

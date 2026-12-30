@@ -64,6 +64,7 @@ function createThread(): MessageThread {
     shared_circles: [],
     context: { kind: 'none' },
     active_loan: null,
+    can_reply: true,
     has_unread_messages: false,
     messages: [firstMessage],
   };

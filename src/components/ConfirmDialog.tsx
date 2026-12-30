@@ -1,6 +1,9 @@
+import type { ReactNode } from 'react';
 import {
   ActivityIndicator,
+  KeyboardAvoidingView,
   Modal,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -13,6 +16,8 @@ type ConfirmDialogProps = {
   visible: boolean;
   title: string;
   message?: string;
+  /** Extra content between the message and the buttons, such as an input. */
+  children?: ReactNode;
   confirmLabel: string;
   cancelLabel?: string;
   destructive?: boolean;
@@ -23,11 +28,31 @@ type ConfirmDialogProps = {
   onCancel: () => void;
 };
 
+function DialogRoot({
+  avoidKeyboard,
+  children,
+}: {
+  avoidKeyboard: boolean;
+  children: ReactNode;
+}) {
+  return avoidKeyboard ? (
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      style={styles.root}
+    >
+      {children}
+    </KeyboardAvoidingView>
+  ) : (
+    <View style={styles.root}>{children}</View>
+  );
+}
+
 // Centred confirmation card. Built on Modal (not Alert.alert) so it works on web.
 export function ConfirmDialog({
   visible,
   title,
   message,
+  children,
   confirmLabel,
   cancelLabel = 'Cancel',
   destructive = false,
@@ -50,7 +75,7 @@ export function ConfirmDialog({
       transparent
       visible={visible}
     >
-      <View style={styles.root}>
+      <DialogRoot avoidKeyboard={children != null}>
         <Pressable
           accessibilityLabel="Close"
           accessibilityRole="button"
@@ -62,6 +87,7 @@ export function ConfirmDialog({
             {title}
           </Text>
           {message ? <Text style={styles.message}>{message}</Text> : null}
+          {children}
           {error ? (
             <Text
               accessibilityLiveRegion="polite"
@@ -108,7 +134,7 @@ export function ConfirmDialog({
             </Pressable>
           </View>
         </View>
-      </View>
+      </DialogRoot>
     </Modal>
   );
 }

@@ -4,10 +4,13 @@ import {
   buildMultipartRequestInit,
   createApiFetch,
   isApiError,
+  isUnconfirmedWriteError,
   readApiError,
   readJsonOrThrow,
   RequestTimeoutError,
+  UnreadableResponseError,
 } from '../api';
+import { SessionExpiredError, SessionRequiredError } from '../session';
 
 function fetchThatHangsUntilAborted() {
   return jest.fn(
@@ -221,5 +224,43 @@ describe('request init builders', () => {
     expect(buildJsonRequestInit({ a: 1 }, { timeoutMs: 5000 }).timeoutMs).toBe(
       5000,
     );
+  });
+});
+
+describe('isUnconfirmedWriteError', () => {
+  it('treats timeouts, dropped connections and unreadable replies as unconfirmed', () => {
+    expect(isUnconfirmedWriteError(new RequestTimeoutError())).toBe(true);
+    expect(
+      isUnconfirmedWriteError(new TypeError('Network request failed')),
+    ).toBe(true);
+    expect(isUnconfirmedWriteError(new UnreadableResponseError(null))).toBe(
+      true,
+    );
+    expect(isUnconfirmedWriteError(new Error('Invalid request payload.'))).toBe(
+      true,
+    );
+  });
+
+  it('treats a 5xx as unconfirmed and a 4xx as a refusal', () => {
+    expect(
+      isUnconfirmedWriteError(
+        new ApiError({ code: 'INTERNAL', message: 'x', status: 502 }),
+      ),
+    ).toBe(true);
+    expect(
+      isUnconfirmedWriteError(
+        new ApiError({ code: 'VALIDATION_ERROR', message: 'x', status: 422 }),
+      ),
+    ).toBe(false);
+    expect(
+      isUnconfirmedWriteError(
+        new ApiError({ code: 'BAD_REQUEST', message: 'x', status: 400 }),
+      ),
+    ).toBe(false);
+  });
+
+  it('treats session errors as never sent', () => {
+    expect(isUnconfirmedWriteError(new SessionExpiredError())).toBe(false);
+    expect(isUnconfirmedWriteError(new SessionRequiredError())).toBe(false);
   });
 });

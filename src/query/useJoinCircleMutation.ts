@@ -5,8 +5,10 @@ import { circleKeys, feedKeys, itemKeys } from '../lib/queryKeys';
 import { useSession } from '../session/SessionProvider';
 
 /**
- * Joining or requesting to join changes every circle query. Becoming a member
- * also opens up that circle's items and activity, so Browse and Feed refetch.
+ * Joining or requesting to join changes every circle query, including the
+ * onboarding recommendations and the "has any circles" probe, which sit under
+ * `circleKeys.all`. Becoming a member also opens up that circle's items and
+ * activity, so Browse and Feed refetch.
  */
 export function useJoinCircleMutation(id: string) {
   const { authenticatedApiFetch } = useSession();

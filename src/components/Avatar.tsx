@@ -1,13 +1,14 @@
 import { Image } from 'expo-image';
 import { StyleSheet, Text, View } from 'react-native';
 
+import logo from '../../assets/logo_m.png';
 import type { UserSummary } from '../lib/parse';
 import { colors, typography } from '../theme';
 
 /** The fields an avatar reads; any user shape with them will do. */
 export type AvatarUser = Pick<
   UserSummary,
-  'first_name' | 'last_name' | 'full_name' | 'profile_image_url'
+  'first_name' | 'last_name' | 'full_name' | 'profile_image_url' | 'is_system'
 >;
 
 type AvatarProps = {
@@ -29,8 +30,21 @@ export function getInitials(user: AvatarUser | null): string {
 
 // Shared avatar: a photo when the user has one, otherwise initials on a
 // circle. Used anywhere a `UserSummary` needs a face, from item detail on.
+// Meutch's own account gets the logo in a rounded square; only people are round.
 export function Avatar({ user, size = 40, testID = 'avatar' }: AvatarProps) {
   const dimensionStyle = { height: size, width: size, borderRadius: size / 2 };
+
+  if (user?.is_system) {
+    return (
+      <Image
+        accessibilityLabel={user.full_name}
+        contentFit="cover"
+        source={logo}
+        style={[dimensionStyle, { borderRadius: size * 0.22 }]}
+        testID={`${testID}-system`}
+      />
+    );
+  }
 
   if (user?.profile_image_url) {
     return (

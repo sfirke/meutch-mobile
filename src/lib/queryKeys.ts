@@ -8,6 +8,7 @@ import {
 } from './feed';
 import {
   normalizeSearchQuery,
+  type ItemGroupKind,
   type ItemSort,
   type ItemTypeFilter,
   type MyItemKind,
@@ -34,6 +35,12 @@ export type ItemListFilters = {
   circles?: string[];
   itemType?: ItemTypeFilter;
   sort?: ItemSort;
+};
+
+export type ItemGroupFilters = {
+  kind: ItemGroupKind;
+  id: string;
+  itemType?: ItemTypeFilter;
 };
 
 export type MyItemListFilters = {
@@ -123,6 +130,12 @@ export const itemKeys = {
       ...itemKeys.all,
       'mine',
       { kind: filters.kind, q: normalizeSearchQuery(filters.q) },
+    ] as const,
+  group: ({ kind, id, itemType }: ItemGroupFilters) =>
+    [
+      ...itemKeys.all,
+      'group',
+      { kind, id, itemType: itemType ?? 'both' },
     ] as const,
   detail: (id: string) => [...itemKeys.all, 'detail', id] as const,
   // Not under `detail`, so invalidating the detail does not prefix-match it.

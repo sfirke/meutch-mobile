@@ -268,6 +268,19 @@ describe('detail stacks', () => {
     expect(getPathname()).toBe('/sign-in');
   });
 
+  test.each([`/category/${ITEM_ID}`, `/tag/${ITEM_ID}`])(
+    'mounts the item list at %s',
+    async (path) => {
+      mockSession({ status: 'signed-in', user: member });
+
+      const { getPathname } = renderRouter('app', { initialUrl: path });
+
+      // As above: the empty fetch never returns a category or tag payload.
+      expect(await screen.findByLabelText('Loading items')).toBeTruthy();
+      expect(getPathname()).toBe(path);
+    },
+  );
+
   test('the first screen of a stack goes back to the tab it came from', async () => {
     mockSession({ status: 'signed-in', user: member });
 

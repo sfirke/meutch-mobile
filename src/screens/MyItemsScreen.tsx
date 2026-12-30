@@ -19,7 +19,12 @@ import { QueryStateView } from '../components/QueryStateView';
 import { SearchField } from '../components/SearchField';
 import { SegmentedControl } from '../components/SegmentedControl';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import type { ItemListPage, ItemSummary, MyItemKind } from '../lib/items';
+import type {
+  ItemCategory,
+  ItemListPage,
+  ItemSummary,
+  MyItemKind,
+} from '../lib/items';
 import { itemKeys } from '../lib/queryKeys';
 import { useMyItemsQuery } from '../query/useMyItemsQuery';
 import { useRefreshOnFocus } from '../query/useRefreshOnFocus';
@@ -104,6 +109,13 @@ export function MyItemsScreen({
     [router],
   );
 
+  const handlePressCategory = useCallback(
+    (category: ItemCategory) => {
+      router.push(`/category/${category.id}`);
+    },
+    [router],
+  );
+
   const hasNextPageError = isError && items.length > 0 && hasNextPage;
 
   const handleEndReached = useCallback(() => {
@@ -151,14 +163,18 @@ export function MyItemsScreen({
 
       return (
         <>
-          <ItemCard item={item} onPress={handlePressItem} />
+          <ItemCard
+            item={item}
+            onPress={handlePressItem}
+            onPressCategory={handlePressCategory}
+          />
           {needsSpacer ? (
             <View style={styles.spacer} testID="my-items-grid-spacer" />
           ) : null}
         </>
       );
     },
-    [handlePressItem, items.length],
+    [handlePressCategory, handlePressItem, items.length],
   );
 
   const renderEmpty = useCallback(() => {

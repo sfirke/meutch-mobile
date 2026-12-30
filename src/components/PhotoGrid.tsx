@@ -85,7 +85,7 @@ export function PhotoGrid({
   const [width, setWidth] = useState(0);
   const [sheetVisible, setSheetVisible] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [denied, setDenied] = useState<Source | null>(null);
+  const [denied, setDenied] = useState(false);
   const [editFailed, setEditFailed] = useState(false);
 
   // Picking is async; append to the latest photos, not the ones at tap time.
@@ -147,7 +147,7 @@ export function PhotoGrid({
   };
 
   const pick = async (source: Source) => {
-    setDenied(null);
+    setDenied(false);
     setBusy(true);
     try {
       const remaining = MAX_ITEM_PHOTOS - photosRef.current.length;
@@ -157,7 +157,7 @@ export function PhotoGrid({
           : await pickFromLibrary(remaining);
 
       if (result.kind === 'denied') {
-        setDenied(result.source);
+        setDenied(true);
       } else if (result.kind === 'picked') {
         const added: PhotoDraft[] = result.photos.map((photo) => ({
           kind: 'new',
@@ -234,9 +234,7 @@ export function PhotoGrid({
       {denied ? (
         <View style={styles.denied} testID="photo-permission-denied">
           <Text style={styles.deniedText}>
-            {denied === 'camera'
-              ? 'Meutch needs camera access to take photos.'
-              : 'Meutch needs photo library access to add photos.'}
+            Meutch needs camera access to take photos.
           </Text>
           <Pressable
             accessibilityRole="button"

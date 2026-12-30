@@ -165,6 +165,7 @@ Refresh tokens are long-lived bearer credentials, so a few rules are enforced by
 
 ## Docs
 
+- [STYLE_GUIDE.md](STYLE_GUIDE.md): how the app should look, sound and work, including accessibility
 - [dev_docs/MOBILE_APP_PLAN.md](dev_docs/MOBILE_APP_PLAN.md): goals, scope, backend status, and the PR roadmap
 - [dev_docs/DEVELOPMENT.md](dev_docs/DEVELOPMENT.md): machine setup, backend targets, EAS builds, and testing rules
 

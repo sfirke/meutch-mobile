@@ -1,8 +1,8 @@
 // Brand palette extracted from the original inline AppShell styles.
 export const colors = {
   primary: '#4fd1c7',
-  primaryDark: '#319795',
-  secondary: '#718096',
+  primaryDark: '#0f5f5c',
+  secondary: '#5b6a6e',
   warning: '#f6ad55',
   success: '#198754',
   danger: '#c53030',
@@ -15,6 +15,6 @@ export const colors = {
   errorLabel: '#b45309',
   errorText: '#92400e',
   inputPlaceholder: '#94a3b8',
-  onPrimaryText: '#f8fafc',
+  onPrimaryText: '#ffffff',
   secondaryBackground: '#e6fffa',
 } as const;

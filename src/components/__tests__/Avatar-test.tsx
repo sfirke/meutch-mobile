@@ -54,6 +54,12 @@ describe('<Avatar />', () => {
   });
 });
 
+test('initials stay the size of the circle when the phone text is enlarged', () => {
+  render(<Avatar user={{ ...ada, profile_image_url: null }} />);
+
+  expect(screen.getByText('AE')).toHaveProp('allowFontScaling', false);
+});
+
 describe('getInitials', () => {
   test('takes the first letter of the first and last name, upper-cased', () => {
     expect(getInitials(ada)).toBe('AE');

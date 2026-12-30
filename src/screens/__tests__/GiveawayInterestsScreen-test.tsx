@@ -239,6 +239,9 @@ describe('<GiveawayInterestsScreen />', () => {
     );
     expect(anaRow.getByText(/^Asked /)).toBeTruthy();
     expect(anaRow.getByText('“I could use this for my garden.”')).toBeTruthy();
+    expect(
+      screen.getByRole('radio', { name: /I could use this for my garden\./ }),
+    ).toBeTruthy();
     expect(anaRow.getByText('3 messages · 2 new')).toBeTruthy();
 
     const benRow = within(

@@ -12,7 +12,7 @@ import { DELETED_USER_NAME } from '../lib/parse';
 import { colors, radii, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 import { ImagePlaceholder } from './ImagePlaceholder';
-import { loanToneColors } from './loanTone';
+import { loanToneTextColors } from './loanTone';
 
 export type LoanRowProps = {
   loan: LoanActivity;
@@ -37,7 +37,7 @@ export function LoanRow({ loan, role, onPress }: LoanRowProps) {
         color:
           loan.due_state === 'overdue' ? colors.errorText : colors.secondary,
       }
-    : { label: status.label, color: loanToneColors[status.tone] };
+    : { label: status.label, color: loanToneTextColors[status.tone] };
 
   const content = (
     <>

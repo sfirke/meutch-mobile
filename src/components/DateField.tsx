@@ -109,6 +109,7 @@ export function DateField({
         accessibilityLabel={label}
         accessibilityRole="button"
         accessibilityState={{ disabled }}
+        accessibilityValue={{ text: display ?? placeholder }}
         disabled={disabled}
         onPress={open}
         style={[styles.box, disabled && styles.dim]}

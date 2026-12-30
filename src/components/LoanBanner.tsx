@@ -6,7 +6,7 @@ import { describeLoanStatus, type LoanExtensionRequest } from '../lib/loans';
 import type { LoanSummary } from '../lib/parse';
 import { colors, radii, spacing, typography } from '../theme';
 import { Icon } from './Icon';
-import { loanToneColors } from './loanTone';
+import { loanToneColors, loanToneTextColors } from './loanTone';
 
 export type LoanBannerProps = {
   loan: LoanSummary & {
@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
     ...typography.itemMeta,
   },
   extension: {
-    color: loanToneColors.warning,
+    color: loanToneTextColors.warning,
     ...typography.itemMeta,
   },
   label: {

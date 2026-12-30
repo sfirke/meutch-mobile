@@ -64,6 +64,9 @@ export function ConversationRow({
   const chip = getContextChip(conversation);
   const sender = otherUser?.is_system ? `${name}, automated message` : name;
   const accessibilityLabel = unread ? `${sender}, unread` : sender;
+  const accessibilityValue = {
+    text: [chip?.text, previewText, relativeTime].filter(Boolean).join(', '),
+  };
   const isTappable = selectionMode
     ? onToggleSelect !== undefined
     : (otherUser !== null && onPress !== undefined) ||
@@ -131,6 +134,7 @@ export function ConversationRow({
         }
         accessibilityRole={selectionMode ? 'checkbox' : 'button'}
         accessibilityState={selectionMode ? { selected } : undefined}
+        accessibilityValue={accessibilityValue}
         onAccessibilityAction={(event) => {
           if (event.nativeEvent.actionName === 'select') {
             onToggleSelect?.(conversation);
@@ -156,7 +160,11 @@ export function ConversationRow({
   }
 
   return (
-    <View accessibilityLabel={accessibilityLabel} style={styles.row}>
+    <View
+      accessibilityLabel={accessibilityLabel}
+      accessibilityValue={accessibilityValue}
+      style={styles.row}
+    >
       {content}
     </View>
   );

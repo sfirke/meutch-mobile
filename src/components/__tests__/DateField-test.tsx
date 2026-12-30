@@ -46,6 +46,9 @@ describe('DateField', () => {
 
     expect(screen.getByText('Jun 3, 2026')).toBeTruthy();
     expect(screen.queryByText('Choose a date')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Due' }),
+    ).toHaveAccessibilityValue({ text: 'Jun 3, 2026' });
   });
 
   test('shows the error through FieldError', () => {

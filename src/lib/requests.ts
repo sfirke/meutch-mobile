@@ -1,5 +1,5 @@
 import { readJsonOrThrow, type ApiFetch } from './api';
-import { formatCalendarDate } from './dates';
+import { calendarDateFromLocalDate, formatCalendarDate } from './dates';
 import {
   buildQueryString,
   isNullableString,
@@ -123,11 +123,20 @@ export function describeRequestStatus(
   return isRequestExpired(request, now) ? 'expired' : 'open';
 }
 
-/** Formats the leading date of `expires_at` or `fulfilled_at` as `Jun 3, 2026`. */
+/** Formats the leading date of `expires_at` as `Jun 3, 2026`. */
 export function formatRequestDate(value: string): string | null {
   const date = leadingDate(value);
 
   return date ? formatCalendarDate(date) : null;
+}
+
+/** Formats `fulfilled_at`, a moment rather than a day, as a local date. */
+export function formatFulfilledDate(value: string): string | null {
+  const date = new Date(value);
+
+  return Number.isNaN(date.getTime())
+    ? null
+    : formatCalendarDate(calendarDateFromLocalDate(date));
 }
 
 export function parseRequestSummary(value: unknown): RequestSummary {

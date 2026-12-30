@@ -20,6 +20,7 @@ import type { ErrorCopyOverrides } from '../lib/errorCopy';
 import { formatRelativeTime } from '../lib/relativeTime';
 import {
   describeRequestStatus,
+  formatFulfilledDate,
   formatRequestDate,
   isRequestExpired,
   SEEKING_LABELS,
@@ -69,7 +70,7 @@ function buildStatusBanner(
 ): StatusBanner {
   if (displayStatus === 'fulfilled') {
     const date = request.fulfilled_at
-      ? formatRequestDate(request.fulfilled_at)
+      ? formatFulfilledDate(request.fulfilled_at)
       : null;
 
     return {

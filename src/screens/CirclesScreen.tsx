@@ -226,6 +226,7 @@ export function CirclesScreen({
     () =>
       membership === 'discoverable' ? (
         <DiscoverHeader
+          isSearching={searchQuery !== ''}
           onOpenCircle={handleOpenRecommended}
           onOpenCircleId={handleOpenCircleIdSheet}
           onSetLocation={handleSetLocation}
@@ -237,6 +238,7 @@ export function CirclesScreen({
       handleOpenRecommended,
       handleSetLocation,
       membership,
+      searchQuery,
       showLocationHint,
     ],
   );
@@ -309,8 +311,8 @@ export function CirclesScreen({
       );
     }
 
-    // Discover keeps its header (ID lookup, recommendations) above the
-    // empty copy, so an empty search never hides them.
+    // Discover keeps its header above the empty copy, so an empty list never
+    // hides the ID lookup.
     return (
       <View style={styles.discoverEmpty}>
         <View style={styles.discoverEmptyHeader}>{discoverHeader}</View>

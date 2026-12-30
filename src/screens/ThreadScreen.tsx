@@ -16,6 +16,7 @@ import {
 } from 'react-native-keyboard-controller';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { AutomatedLabel } from '../components/AutomatedLabel';
 import { Avatar } from '../components/Avatar';
 import { ErrorState } from '../components/ErrorState';
 import { GiveawayThreadBanner } from '../components/GiveawayThreadBanner';
@@ -131,6 +132,27 @@ function Composer({
           {draft.length}/{MAX_BODY_LENGTH}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+function NoReplyNotice({
+  bottomInset,
+  thread,
+}: {
+  bottomInset: number;
+  thread: MessageThread;
+}) {
+  return (
+    <View
+      style={[styles.composer, { paddingBottom: spacing[12] + bottomInset }]}
+      testID="no-reply-notice"
+    >
+      <Text style={styles.noReply}>
+        {thread.context.kind === 'circle'
+          ? "Meutch sent this for the circle's admins. You can't reply to it."
+          : "This is an automated message, so you can't reply to it."}
+      </Text>
     </View>
   );
 }
@@ -307,6 +329,12 @@ export function ThreadScreen() {
           <Avatar size={32} user={data.other_user} />
           <Text style={styles.partnerName}>{data.other_user.full_name}</Text>
         </MemberPressable>
+      ) : data?.other_user.is_system ? (
+        <View style={styles.partnerRow}>
+          <Avatar size={32} user={data.other_user} />
+          <Text style={styles.partnerName}>{data.other_user.full_name}</Text>
+          <AutomatedLabel />
+        </View>
       ) : null}
 
       <QueryStateView
@@ -333,7 +361,9 @@ export function ThreadScreen() {
         ) : null}
       </QueryStateView>
 
-      {data ? (
+      {data && !data.can_reply ? (
+        <NoReplyNotice bottomInset={bottomInset} thread={data} />
+      ) : data ? (
         // Translates with the keyboard rather than relying on window resize,
         // which Android edge-to-edge no longer does. The opened offset drops
         // the safe-area padding the keyboard already covers.
@@ -389,6 +419,10 @@ const styles = StyleSheet.create({
   },
   listContent: {
     padding: spacing[16],
+  },
+  noReply: {
+    color: colors.secondary,
+    ...typography.itemMeta,
   },
   partnerName: {
     color: colors.text,

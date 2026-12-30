@@ -429,6 +429,7 @@ describe('fetchMessageThread', () => {
       shared_circles: [circleContext],
       context: { kind: 'item', item: itemContext },
       active_loan: null,
+      can_reply: true,
       has_unread_messages: true,
       messages: [
         {
@@ -442,6 +443,18 @@ describe('fetchMessageThread', () => {
         },
       ],
     });
+  });
+
+  test('reads can_reply when the backend sends it', async () => {
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(
+      createMockResponse(createThread({ can_reply: false })),
+    );
+
+    const thread = await fetchMessageThread(fetchImpl, MESSAGE_ID);
+
+    expect(thread.can_reply).toBe(false);
   });
 
   test('parses a message extension request', async () => {

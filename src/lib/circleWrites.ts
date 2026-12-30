@@ -173,10 +173,17 @@ export async function decideJoinRequest(
   circleId: string,
   requestId: string,
   decision: JoinRequestDecision,
+  message?: string,
 ): Promise<{ status: string }> {
   const response = await fetchImpl(
     `${circlePath(circleId)}/join-requests/${encodeURIComponent(requestId)}/${decision}`,
-    { method: 'POST' },
+    message
+      ? {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message }),
+        }
+      : { method: 'POST' },
   );
   const payload = await readJsonOrThrow<unknown>(response);
 

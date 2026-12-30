@@ -1,6 +1,6 @@
 # Meutch Mobile Development Guide
 
-How to set up, run, and test the mobile app from a Linux machine against the sibling `meutch` backend. For goals, scope, and the PR roadmap, see [MOBILE_APP_PLAN.md](MOBILE_APP_PLAN.md).
+How to set up, run, and test the mobile app from a Linux machine against the sibling `meutch` backend. For goals, scope, and what is left, see [MOBILE_APP_PLAN.md](MOBILE_APP_PLAN.md).
 
 ## Backend Targets
 

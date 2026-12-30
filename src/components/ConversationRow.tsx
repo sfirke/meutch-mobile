@@ -4,6 +4,7 @@ import type { ConversationSummary } from '../lib/messages';
 import { DELETED_USER_NAME } from '../lib/parse';
 import { formatRelativeTime } from '../lib/relativeTime';
 import { colors, radii, spacing, typography } from '../theme';
+import { AutomatedLabel } from './AutomatedLabel';
 import { Avatar } from './Avatar';
 import { Icon, type IconName } from './Icon';
 
@@ -61,7 +62,8 @@ export function ConversationRow({
     : latestMessage.body;
   const relativeTime = formatRelativeTime(latestMessage.timestamp, now);
   const chip = getContextChip(conversation);
-  const accessibilityLabel = unread ? `${name}, unread` : name;
+  const sender = otherUser?.is_system ? `${name}, automated message` : name;
+  const accessibilityLabel = unread ? `${sender}, unread` : sender;
   const accessibilityValue = {
     text: [chip?.text, previewText, relativeTime].filter(Boolean).join(', '),
   };
@@ -85,12 +87,15 @@ export function ConversationRow({
       <Avatar size={44} user={otherUser} />
       <View style={styles.body}>
         <View style={styles.headerRow}>
-          <Text
-            numberOfLines={1}
-            style={[styles.name, unread && styles.unreadText]}
-          >
-            {name}
-          </Text>
+          <View style={styles.nameGroup}>
+            <Text
+              numberOfLines={1}
+              style={[styles.name, unread && styles.unreadText]}
+            >
+              {name}
+            </Text>
+            {otherUser?.is_system ? <AutomatedLabel /> : null}
+          </View>
           {relativeTime ? (
             <Text style={styles.time}>{relativeTime}</Text>
           ) : null}
@@ -208,6 +213,12 @@ const styles = StyleSheet.create({
     color: colors.text,
     flexShrink: 1,
     ...typography.body,
+  },
+  nameGroup: {
+    alignItems: 'baseline',
+    flexDirection: 'row',
+    flexShrink: 1,
+    gap: spacing[8],
   },
   preview: {
     color: colors.secondary,

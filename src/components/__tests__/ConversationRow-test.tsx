@@ -62,6 +62,30 @@ describe('<ConversationRow />', () => {
     expect(screen.getByText('Ada Example')).toBeTruthy();
   });
 
+  test.each([
+    [
+      'labels the system account',
+      true as const,
+      'Ada Example, automated message',
+    ],
+    ['does not label a member', undefined, 'Ada Example'],
+  ])('%s', (_label, isSystem, accessibilityLabel) => {
+    render(
+      <ConversationRow
+        conversation={buildConversation({
+          other_user: { ...otherUser, is_system: isSystem },
+        })}
+        currentUserId={currentUser.id}
+        now={NOW}
+      />,
+    );
+
+    expect(screen.queryAllByText('Automated message')).toHaveLength(
+      isSystem ? 1 : 0,
+    );
+    expect(screen.getByLabelText(accessibilityLabel)).toBeTruthy();
+  });
+
   test('shows "Deleted User" and is not tappable when other_user is null', () => {
     const onPress = jest.fn();
 

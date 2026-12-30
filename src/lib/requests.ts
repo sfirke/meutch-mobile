@@ -1,5 +1,10 @@
-import { readJsonOrThrow, type ApiFetch } from './api';
-import { formatCalendarDate } from './dates';
+import { buildJsonRequestInit, readJsonOrThrow, type ApiFetch } from './api';
+import {
+  addCalendarDays,
+  addCalendarMonths,
+  formatCalendarDate,
+} from './dates';
+import { parseMessageSummary, type MessageSummary } from './messages';
 import {
   buildQueryString,
   isNullableString,
@@ -259,4 +264,266 @@ export async function fetchMyRequests(
   });
 
   return parseRequestListPage(await readJsonOrThrow<unknown>(response));
+}
+
+/** Matches `RequestWritePayloadSchema` in the backend. */
+export const REQUEST_TITLE_MAX = 100;
+export const REQUEST_DESCRIPTION_MAX = 1000;
+export const REQUEST_DEFAULT_EXPIRY_DAYS = 30;
+/** The server allows up to `today + relativedelta(months=6)`. */
+export const REQUEST_EXPIRY_MAX_MONTHS = 6;
+
+export const REQUEST_FIELDS = [
+  'title',
+  'description',
+  'expires_at',
+  'seeking',
+  'visibility',
+] as const;
+
+export type RequestField = (typeof REQUEST_FIELDS)[number];
+
+/** The full write payload; PATCH is not partial, so edits send all five. */
+export type RequestWriteInput = {
+  title: string;
+  description: string | null;
+  /** `YYYY-MM-DD`. */
+  expires_at: string;
+  seeking: RequestSeeking;
+  visibility: RequestVisibility;
+};
+
+export type RequestStatusResult = {
+  id: string;
+  status: string;
+};
+
+export type RespondDraft = {
+  suggested_body: string;
+  seeking_mismatch: string | null;
+  visibility_gap: string | null;
+};
+
+const INVALID_REQUEST_STATUS = 'Invalid request status payload.';
+const INVALID_RESPOND_DRAFT = 'Invalid respond draft payload.';
+const INVALID_RESPOND = 'Invalid respond payload.';
+
+/**
+ * Trims the text fields and sends a blank description as `null`. Builds a new
+ * object with exactly the five write keys: the server rejects unknown keys.
+ */
+export function toRequestPayload(input: RequestWriteInput): RequestWriteInput {
+  const description = input.description?.trim() ?? '';
+
+  return {
+    title: input.title.trim(),
+    description: description === '' ? null : description,
+    expires_at: input.expires_at,
+    seeking: input.seeking,
+    visibility: input.visibility,
+  };
+}
+
+/** The date picker's range and default for a request posted on `today`. */
+export function requestExpiryBounds(today: string): {
+  min: string;
+  max: string;
+  defaultValue: string;
+} {
+  return {
+    min: today,
+    max: addCalendarMonths(today, REQUEST_EXPIRY_MAX_MONTHS),
+    defaultValue: addCalendarDays(today, REQUEST_DEFAULT_EXPIRY_DAYS),
+  };
+}
+
+/** The leading `YYYY-MM-DD` of `expires_at`, or `null` if unparseable. */
+export function requestCalendarDate(request: RequestSummary): string | null {
+  return leadingDate(request.expires_at);
+}
+
+function parseRequestResponse(value: unknown): RequestSummary {
+  if (!isObject(value)) {
+    throw new Error(INVALID_REQUEST);
+  }
+
+  return parseRequestSummary(value.request);
+}
+
+function parseRequestStatusResult(value: unknown): RequestStatusResult {
+  if (!isObject(value) || !isObject(value.request)) {
+    throw new Error(INVALID_REQUEST_STATUS);
+  }
+
+  const { id, status } = value.request;
+
+  if (!isString(id) || !isString(status)) {
+    throw new Error(INVALID_REQUEST_STATUS);
+  }
+
+  return { id, status };
+}
+
+export function parseRespondDraft(value: unknown): RespondDraft {
+  if (!isObject(value)) {
+    throw new Error(INVALID_RESPOND_DRAFT);
+  }
+
+  const {
+    seeking_mismatch: seekingMismatch,
+    suggested_body: suggestedBody,
+    visibility_gap: visibilityGap,
+  } = value;
+
+  if (
+    typeof suggestedBody !== 'string' ||
+    !isNullableString(seekingMismatch) ||
+    !isNullableString(visibilityGap)
+  ) {
+    throw new Error(INVALID_RESPOND_DRAFT);
+  }
+
+  return {
+    suggested_body: suggestedBody,
+    seeking_mismatch: seekingMismatch ?? null,
+    visibility_gap: visibilityGap ?? null,
+  };
+}
+
+function requestPath(id: string): string {
+  return `/requests/${encodeURIComponent(id)}`;
+}
+
+function respondPath(requestId: string, itemId: string): string {
+  return `${requestPath(requestId)}/respond/${encodeURIComponent(itemId)}`;
+}
+
+export async function createRequest(
+  fetchImpl: ApiFetch,
+  input: RequestWriteInput,
+): Promise<RequestSummary> {
+  const response = await fetchImpl(
+    '/requests',
+    buildJsonRequestInit(toRequestPayload(input), { method: 'POST' }),
+  );
+
+  return parseRequestResponse(await readJsonOrThrow<unknown>(response));
+}
+
+export async function updateRequest(
+  fetchImpl: ApiFetch,
+  id: string,
+  input: RequestWriteInput,
+): Promise<RequestSummary> {
+  const response = await fetchImpl(
+    requestPath(id),
+    buildJsonRequestInit(toRequestPayload(input), { method: 'PATCH' }),
+  );
+
+  return parseRequestResponse(await readJsonOrThrow<unknown>(response));
+}
+
+export async function deleteRequest(
+  fetchImpl: ApiFetch,
+  id: string,
+): Promise<RequestStatusResult> {
+  const response = await fetchImpl(requestPath(id), {
+    method: 'DELETE',
+    headers: { Accept: 'application/json' },
+  });
+
+  return parseRequestStatusResult(await readJsonOrThrow<unknown>(response));
+}
+
+export async function fulfillRequest(
+  fetchImpl: ApiFetch,
+  id: string,
+): Promise<RequestStatusResult> {
+  const response = await fetchImpl(`${requestPath(id)}/fulfill`, {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+  });
+
+  return parseRequestStatusResult(await readJsonOrThrow<unknown>(response));
+}
+
+export async function fetchRespondDraft(
+  fetchImpl: ApiFetch,
+  requestId: string,
+  itemId: string,
+): Promise<RespondDraft> {
+  const response = await fetchImpl(respondPath(requestId, itemId));
+
+  return parseRespondDraft(await readJsonOrThrow<unknown>(response));
+}
+
+export async function respondToRequest(
+  fetchImpl: ApiFetch,
+  requestId: string,
+  itemId: string,
+  body: string,
+): Promise<MessageSummary> {
+  const response = await fetchImpl(
+    respondPath(requestId, itemId),
+    buildJsonRequestInit({ body }, { method: 'POST' }),
+  );
+  const value = await readJsonOrThrow<unknown>(response);
+
+  if (!isObject(value)) {
+    throw new Error(INVALID_RESPOND);
+  }
+
+  return parseMessageSummary(value.message);
+}
+
+export function isRequestOwner(
+  request: RequestSummary,
+  viewerId: string | null | undefined,
+): boolean {
+  return Boolean(viewerId) && request.user.id === viewerId;
+}
+
+/*
+ * The can* helpers mirror the server's rules only to decide what to show; the
+ * server still enforces them, and its 403/409 messages are shown as returned.
+ * The parser keeps only `'open'` and `'fulfilled'`: deleted requests 404, and
+ * any other status the server might send (including `'deleted'`) arrives as
+ * `null`. An unknown status hides edit, fulfill and offer; delete stays
+ * available to the owner because the server answers 409 if it is already gone.
+ */
+
+/** An expired request stays editable: editing is how its date is extended. */
+export function canEditRequest(
+  request: RequestSummary,
+  viewerId: string | null | undefined,
+): boolean {
+  return isRequestOwner(request, viewerId) && request.status === 'open';
+}
+
+/** Allowed while the status is open, even after the request has expired. */
+export function canFulfillRequest(
+  request: RequestSummary,
+  viewerId: string | null | undefined,
+): boolean {
+  return isRequestOwner(request, viewerId) && request.status === 'open';
+}
+
+export function canDeleteRequest(
+  request: RequestSummary,
+  viewerId: string | null | undefined,
+): boolean {
+  return isRequestOwner(request, viewerId);
+}
+
+/** Open means status `'open'` and not past its expiry day. */
+export function canOfferItem(
+  request: RequestSummary,
+  viewerId: string | null | undefined,
+  now: Date,
+): boolean {
+  return (
+    !isRequestOwner(request, viewerId) &&
+    request.status === 'open' &&
+    describeRequestStatus(request, now) === 'open'
+  );
 }

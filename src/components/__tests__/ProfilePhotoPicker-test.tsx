@@ -148,28 +148,8 @@ test('explains denied access and opens settings', async () => {
   const openSettings = jest
     .spyOn(Linking, 'openSettings')
     .mockResolvedValue(undefined);
-  mockPickFromLibrary.mockResolvedValueOnce({
-    kind: 'denied',
-    source: 'library',
-  });
+  mockTakePhoto.mockResolvedValueOnce({ kind: 'denied' });
   const { onChange } = renderPicker();
-
-  choose('Choose from library');
-
-  expect(
-    await screen.findByTestId('profile-photo-permission-denied'),
-  ).toHaveTextContent('Meutch needs photo library access to choose a photo.', {
-    exact: false,
-  });
-  fireEvent.press(screen.getByText('Open settings'));
-  expect(openSettings).toHaveBeenCalled();
-  expect(onChange).not.toHaveBeenCalled();
-  openSettings.mockRestore();
-});
-
-test('explains denied camera access', async () => {
-  mockTakePhoto.mockResolvedValueOnce({ kind: 'denied', source: 'camera' });
-  renderPicker();
 
   choose('Take photo');
 
@@ -178,6 +158,10 @@ test('explains denied camera access', async () => {
   ).toHaveTextContent('Meutch needs camera access to take photos.', {
     exact: false,
   });
+  fireEvent.press(screen.getByText('Open settings'));
+  expect(openSettings).toHaveBeenCalled();
+  expect(onChange).not.toHaveBeenCalled();
+  openSettings.mockRestore();
 });
 
 test('does nothing when picking is cancelled', async () => {

@@ -101,7 +101,7 @@ describe('profile screen', () => {
 
     resolveFetch(jsonResponse(profileRoute()));
     await waitFor(() =>
-      expect(screen.queryByLabelText('Loading profile')).toBeNull(),
+      expect(screen.queryByLabelText('Loading profile')).not.toBeOnTheScreen(),
     );
   });
 

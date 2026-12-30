@@ -330,15 +330,13 @@ describe('new request screen', () => {
     );
     expect(screen.getByRole('button', { name: 'Post request' })).toBeEnabled();
 
-    // Clearing the error notifies on a timer, so flush it inside act.
-    await act(async () => {
-      fireEvent.changeText(
-        screen.getByTestId('field-title'),
-        'Melon baller, small',
-      );
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(screen.queryByTestId('field-error-title')).toBeNull();
+    fireEvent.changeText(
+      screen.getByTestId('field-title'),
+      'Melon baller, small',
+    );
+    await waitFor(() =>
+      expect(screen.queryByTestId('field-error-title')).not.toBeOnTheScreen(),
+    );
     submit();
 
     await waitFor(() =>

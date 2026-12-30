@@ -217,7 +217,7 @@ describe('<GiveawayOwnerActions />', () => {
     fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen();
     });
     expect(authenticatedApiFetch.mock.calls[0][0]).toBe(
       `/items/${ITEM_ID}/mark-given-away`,
@@ -245,7 +245,7 @@ describe('<GiveawayOwnerActions />', () => {
     fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen();
     });
     expect(authenticatedApiFetch.mock.calls[0][0]).toBe(
       `/items/${ITEM_ID}/confirm-handoff`,
@@ -273,7 +273,7 @@ describe('<GiveawayOwnerActions />', () => {
     fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen();
     });
     expect(authenticatedApiFetch.mock.calls[0][0]).toBe(
       `/items/${ITEM_ID}/release-to-all`,
@@ -287,7 +287,7 @@ describe('<GiveawayOwnerActions />', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Keep' }));
 
     await waitFor(() => {
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen();
     });
     expect(authenticatedApiFetch).not.toHaveBeenCalled();
   });
@@ -376,7 +376,7 @@ describe('<GiveawayOwnerActions />', () => {
     fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() => {
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull();
+      expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen();
     });
     expect(authenticatedApiFetch).toHaveBeenCalledTimes(1);
   });

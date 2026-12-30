@@ -60,7 +60,7 @@ export function usePhotoChoice({
 } {
   const [sheetVisible, setSheetVisible] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [denied, setDenied] = useState<Source | null>(null);
+  const [denied, setDenied] = useState(false);
 
   const canRemove =
     change?.kind === 'new' || (hasSaved && change?.kind !== 'remove');
@@ -69,14 +69,14 @@ export function usePhotoChoice({
     : SOURCE_OPTIONS;
 
   const pick = async (source: Source) => {
-    setDenied(null);
+    setDenied(false);
     setBusy(true);
     try {
       const result: PickResult =
         source === 'camera' ? await takePhoto() : await pickFromLibrary(1);
 
       if (result.kind === 'denied') {
-        setDenied(result.source);
+        setDenied(true);
       } else if (result.kind === 'picked' && result.photos.length > 0) {
         onChange({ kind: 'new', uri: result.photos[0].uri });
       }
@@ -88,7 +88,7 @@ export function usePhotoChoice({
   const handleSelect = (value: SheetValue) => {
     if (value === 'none') return;
     if (value === 'remove') {
-      setDenied(null);
+      setDenied(false);
       // Dropping a pending photo with nothing saved leaves things as they are.
       onChange(hasSaved ? { kind: 'remove' } : null);
       return;
@@ -106,9 +106,7 @@ export function usePhotoChoice({
           testID={`${testIDPrefix}-permission-denied`}
         >
           <Text style={styles.deniedText}>
-            {denied === 'camera'
-              ? 'Meutch needs camera access to take photos.'
-              : 'Meutch needs photo library access to choose a photo.'}
+            Meutch needs camera access to take photos.
           </Text>
           <Pressable
             accessibilityRole="button"

@@ -27,9 +27,8 @@ about a phone screen, this one wins.
   or 19px bold), icons and the borders of inputs need 3:1.
 - `primary` and `warning` are fills. They are under 2:1 on a light background, so
   never use them for text. For orange text use `errorLabel`.
-- `secondary` text (4.0:1) and white text on `primaryDark` (3.4:1) are still too low.
-  Fix them in the theme. Until then, use `text` for anything someone has to read to
-  finish a task.
+- A test in `src/theme` checks the main text and background pairs. Add a pair when you
+  start using a new one.
 - Never rely on color alone. An overdue loan is red and also says "Overdue".
 - Let text grow with the phone's text size setting. Don't give a box with text in it
   a fixed height, and let rows of buttons and tags wrap. There are two exceptions. Big

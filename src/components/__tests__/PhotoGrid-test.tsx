@@ -16,8 +16,6 @@ import { PhotoGrid } from '../PhotoGrid';
 jest.mock('@expo/vector-icons/FontAwesome6', () => MockFontAwesome6);
 
 const launchLibrary = ImagePicker.launchImageLibraryAsync as jest.Mock;
-const requestLibrary =
-  ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock;
 const requestCamera = ImagePicker.requestCameraPermissionsAsync as jest.Mock;
 const openCropper = ImageCropPicker.openCropper as jest.Mock;
 
@@ -158,37 +156,24 @@ it('allows only one more photo at seven and hides the add tile at eight', async 
   expect(screen.getByTestId('photo-count')).toHaveTextContent('8 of 8 photos');
 });
 
-it('explains denied library access and opens settings', async () => {
+it('explains denied camera access and opens settings', async () => {
   const openSettings = jest
     .spyOn(Linking, 'openSettings')
     .mockResolvedValue(undefined);
-  requestLibrary.mockResolvedValueOnce({ granted: false, status: 'denied' });
+  requestCamera.mockResolvedValueOnce({ granted: false, status: 'denied' });
   const { onChange } = renderGrid();
 
-  await chooseSource('Choose from library');
+  await chooseSource('Take photo');
 
   const message = await screen.findByTestId('photo-permission-denied');
   expect(message).toHaveTextContent(
-    'Meutch needs photo library access to add photos.',
+    'Meutch needs camera access to take photos.',
     { exact: false },
   );
   fireEvent.press(screen.getByText('Open settings'));
   expect(openSettings).toHaveBeenCalled();
   expect(onChange).not.toHaveBeenCalled();
   openSettings.mockRestore();
-});
-
-it('explains denied camera access', async () => {
-  requestCamera.mockResolvedValueOnce({ granted: false, status: 'denied' });
-  renderGrid();
-
-  await chooseSource('Take photo');
-
-  expect(
-    await screen.findByTestId('photo-permission-denied'),
-  ).toHaveTextContent('Meutch needs camera access to take photos.', {
-    exact: false,
-  });
 });
 
 it('does nothing when picking is cancelled', async () => {

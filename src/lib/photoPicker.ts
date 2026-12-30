@@ -9,7 +9,7 @@ export type PickedPhoto = { uri: string; width: number; height: number };
 export type PickResult =
   | { kind: 'picked'; photos: PickedPhoto[] }
   | { kind: 'cancelled' }
-  | { kind: 'denied'; source: 'camera' | 'library' };
+  | { kind: 'denied' };
 
 type PickerAsset = {
   uri: string;
@@ -58,11 +58,8 @@ async function prepareAll(
 export async function pickFromLibrary(remaining: number): Promise<PickResult> {
   if (remaining <= 0) return { kind: 'cancelled' };
 
-  const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-  if (permission.granted === false) {
-    return { kind: 'denied', source: 'library' };
-  }
-
+  // The system picker hands over only the chosen photos, so it needs no
+  // library permission.
   const result = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ['images'],
     allowsMultipleSelection: true,
@@ -76,7 +73,7 @@ export async function pickFromLibrary(remaining: number): Promise<PickResult> {
 
 export async function takePhoto(): Promise<PickResult> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
-  if (permission.granted === false) return { kind: 'denied', source: 'camera' };
+  if (permission.granted === false) return { kind: 'denied' };
 
   const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],

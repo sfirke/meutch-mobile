@@ -276,7 +276,7 @@ describe('<CirclesScreen />', () => {
     pressSegment('Discover');
 
     await waitFor(() =>
-      expect(screen.queryByTestId('create-circle')).toBeNull(),
+      expect(screen.queryByTestId('create-circle')).not.toBeOnTheScreen(),
     );
     await settleDiscoverProbe(queryClient);
   });
@@ -982,6 +982,30 @@ describe('<CirclesScreen /> Discover onboarding', () => {
       ),
     );
     expect(screen.queryByTestId('discover-location-hint')).toBeNull();
+  });
+
+  test('a search hides the suggestions, and clearing it brings them back', async () => {
+    routeOnboarding({
+      profile: { ...defaultProfileFixture, has_location: false },
+    });
+    renderDiscover();
+
+    expect(await screen.findByText('Recommended for you')).toBeTruthy();
+    expect(screen.getByText('Set your location')).toBeTruthy();
+
+    typeSearch('birch');
+
+    await waitFor(() =>
+      expect(requestedPaths()).toContain(`${DISCOVER_PATH}&q=birch`),
+    );
+    expect(screen.queryByText('Recommended for you')).toBeNull();
+    expect(screen.queryByText('Set your location')).toBeNull();
+    expect(screen.getByText('Have a circle ID?')).toBeTruthy();
+    expect(await screen.findByText('Birch Lane Swap')).toBeTruthy();
+
+    typeSearch('');
+
+    expect(await screen.findByText('Recommended for you')).toBeTruthy();
   });
 
   test('keeps the onboarding header above an empty Discover list', async () => {

@@ -63,7 +63,10 @@ export function Avatar({ user, size = 40, testID = 'avatar' }: AvatarProps) {
       style={[styles.fallback, dimensionStyle]}
       testID={`${testID}-initials`}
     >
-      <Text style={[styles.initials, { fontSize: size * 0.4 }]}>
+      <Text
+        allowFontScaling={false}
+        style={[styles.initials, { fontSize: size * 0.4 }]}
+      >
         {getInitials(user)}
       </Text>
     </View>

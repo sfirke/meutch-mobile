@@ -129,6 +129,34 @@ describe('<ConversationRow />', () => {
     ).toBeTruthy();
   });
 
+  test('reads out what the conversation is about', () => {
+    render(
+      <ConversationRow
+        conversation={buildConversation({
+          context: {
+            kind: 'request',
+            request: {
+              id: 'e5555555-5555-4555-8555-555555555555',
+              title: 'Need a ladder',
+              status: 'open',
+              visibility: 'circles',
+              expires_at: null,
+            },
+          },
+        })}
+        currentUserId={currentUser.id}
+        now={NOW}
+        onPress={jest.fn()}
+      />,
+    );
+
+    expect(
+      screen.getByRole('button', { name: 'Ada Example' }),
+    ).toHaveAccessibilityValue({
+      text: 'Need a ladder, See you Saturday?, 5m ago',
+    });
+  });
+
   test('shows no unread dot or label suffix when unread_count is 0', () => {
     render(
       <ConversationRow

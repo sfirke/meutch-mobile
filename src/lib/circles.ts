@@ -261,9 +261,9 @@ export function parseCircleDetail(value: unknown): CircleDetail {
   if (
     typeof canViewMembers !== 'boolean' ||
     typeof isLastMember !== 'boolean' ||
-    !isNumber(membersTotal) ||
-    !isNumber(membersPage) ||
-    !isNumber(membersPages)
+    !isNullableNumber(membersTotal) ||
+    !isNullableNumber(membersPage) ||
+    !isNullableNumber(membersPages)
   ) {
     throw new Error(INVALID_CIRCLE_DETAIL);
   }
@@ -278,9 +278,10 @@ export function parseCircleDetail(value: unknown): CircleDetail {
         ? null
         : parsePendingJoinRequest(pendingJoinRequest),
     members: parseArray(members, INVALID_CIRCLE_DETAIL).map(parseCircleMember),
-    members_total: membersTotal,
-    members_page: membersPage,
-    members_pages: membersPages,
+    // These are null when the viewer can't see the member list.
+    members_total: membersTotal ?? 0,
+    members_page: membersPage ?? 1,
+    members_pages: membersPages ?? 0,
   };
 }
 

@@ -567,6 +567,34 @@ describe('fetchCircleDetail', () => {
     expect(parsed.pending_join_request).toBeNull();
   });
 
+  test('accepts a circle whose member list is hidden', async () => {
+    const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
+
+    fetchImpl.mockResolvedValueOnce(
+      createMockResponse({
+        circle: createCircleSummary({
+          can_view_members: false,
+          is_last_member: false,
+          pending_join_request: null,
+          members: [],
+          members_total: null,
+          members_page: null,
+          members_pages: null,
+        }),
+      }),
+    );
+
+    const { circle } = await fetchCircleDetail(fetchImpl, CIRCLE_ID);
+
+    expect(circle).toMatchObject({
+      can_view_members: false,
+      members: [],
+      members_total: 0,
+      members_page: 1,
+      members_pages: 0,
+    });
+  });
+
   test('rejects a malformed detail payload', async () => {
     const fetchImpl = jest.fn() as jest.MockedFunction<ApiFetch>;
 

@@ -27,6 +27,7 @@ export type IconName =
   | 'lock'
   | 'admin'
   | 'link'
+  | 'share'
   | 'check'
   | 'back'
   | 'chevron'
@@ -71,6 +72,7 @@ export const ICON_GLYPHS: Record<IconName, string> = {
   lock: 'lock',
   admin: 'crown',
   link: 'link',
+  share: 'share-nodes',
   check: 'check',
   back: 'chevron-left',
   chevron: 'chevron-right',

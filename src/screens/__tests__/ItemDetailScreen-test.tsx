@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
-import { Linking } from 'react-native';
+import { Share, Linking } from 'react-native';
 
 import type {
   ItemDetail,
@@ -116,6 +116,7 @@ function buildViewer(overrides?: Partial<ItemViewerState>): ItemViewerState {
 
 type RenderOptions = {
   id?: string | string[];
+  shareToken?: string;
   item?: Partial<ItemDetail>;
   viewer?: Partial<ItemViewerState>;
   userId?: string;
@@ -155,6 +156,13 @@ function renderScreen(options: RenderOptions = {}) {
 
   authenticatedApiFetch.mockResolvedValue(jsonResponse({ item, viewer }));
   setParams(options.id ?? ITEM_ID);
+
+  if (options.shareToken) {
+    jest
+      .mocked(useLocalSearchParams)
+      .mockReturnValue({ id: ITEM_ID, share_token: options.shareToken });
+  }
+
   const { queryClient } = renderWithProviders(<ItemDetailScreen />);
 
   return { authenticatedApiFetch, item, viewer, queryClient };
@@ -202,6 +210,60 @@ describe('<ItemDetailScreen />', () => {
     expect(screen.getByText('Tools')).toBeTruthy();
     expect(screen.getByText('power')).toBeTruthy();
     expectOnlyReads(authenticatedApiFetch);
+  });
+
+  test('a share link lets someone outside the circles ask to borrow', async () => {
+    const { authenticatedApiFetch } = renderScreen({
+      shareToken: 'a.b',
+      viewer: { shares_circle_with_owner: false },
+    });
+
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'Request to Borrow' }),
+    );
+
+    expect(authenticatedApiFetch.mock.calls[0][0]).toBe(
+      `/items/${ITEM_ID}?share_token=a.b`,
+    );
+    expect(mockPush).toHaveBeenCalledWith(
+      `/item/${ITEM_ID}/request?share_token=a.b`,
+    );
+  });
+
+  test('an owner can make a link to a loan item and share it', async () => {
+    const share = jest
+      .spyOn(Share, 'share')
+      .mockResolvedValue({ action: Share.sharedAction });
+    const { authenticatedApiFetch, item, viewer } = renderScreen({
+      viewer: { is_owner: true },
+    });
+    const url = 'https://meutch.example.test/share/item/a.b';
+
+    authenticatedApiFetch.mockImplementation(async (path: string) =>
+      path.endsWith('/share-link')
+        ? jsonResponse({ share_link: { url } }, 201)
+        : jsonResponse({ item, viewer }),
+    );
+    fireEvent.press(
+      await screen.findByRole('button', { name: 'Share a 30-day link' }),
+    );
+
+    await waitFor(() =>
+      expect(share.mock.calls[0]?.[0]).toMatchObject({
+        message: 'Ada shared an item on Meutch: Cordless drill',
+        url,
+      }),
+    );
+  });
+
+  test.each([
+    ['a borrower', {}, { is_owner: false }],
+    ['a giveaway owner', { is_giveaway: true }, { is_owner: true }],
+  ])('offers no 30-day link to %s', async (_name, item, viewer) => {
+    renderScreen({ item, viewer });
+
+    expect(await screen.findByText('Cordless drill')).toBeTruthy();
+    expect(screen.queryByText('Share with anyone')).toBeNull();
   });
 
   test('opens the category and each tag', async () => {

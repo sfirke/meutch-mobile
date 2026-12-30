@@ -17,6 +17,7 @@ import {
 } from '../components/CircleAdminSections';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState } from '../components/ErrorState';
+import { HeaderShareButton } from '../components/HeaderShareButton';
 import { Icon, type IconName } from '../components/Icon';
 import { ImagePlaceholder } from '../components/ImagePlaceholder';
 import { LinkedText } from '../components/LinkedText';
@@ -33,6 +34,7 @@ import {
   type ErrorCopyOverrides,
 } from '../lib/errorCopy';
 import { isUuid } from '../lib/parse';
+import { getCircleShare } from '../lib/share';
 import { useCancelJoinRequestMutation } from '../query/useCancelJoinRequestMutation';
 import { useCircleDetailQuery } from '../query/useCircleDetailQuery';
 import { useJoinCircleMutation } from '../query/useJoinCircleMutation';
@@ -512,24 +514,32 @@ export function CircleDetailScreen() {
     );
   }
 
+  const share = circle ? getCircleShare(circle) : null;
+
   return (
     <View style={styles.screen}>
       <Stack.Screen
         options={{
           title: circle?.name ?? DEFAULT_TITLE,
-          headerRight: circle?.is_admin
-            ? () => (
-                <Pressable
-                  accessibilityLabel="Edit circle"
-                  accessibilityRole="button"
-                  hitSlop={spacing[8]}
-                  onPress={() => router.push(`/circle/${circle.id}/edit`)}
-                  testID="edit-circle"
-                >
-                  <Icon color={colors.primaryDark} name="pen" size={18} />
-                </Pressable>
-              )
-            : undefined,
+          headerRight:
+            circle && (share || circle.is_admin)
+              ? () => (
+                  <View style={styles.headerActions}>
+                    {share ? <HeaderShareButton content={share} /> : null}
+                    {circle.is_admin ? (
+                      <Pressable
+                        accessibilityLabel="Edit circle"
+                        accessibilityRole="button"
+                        onPress={() => router.push(`/circle/${circle.id}/edit`)}
+                        style={styles.headerButton}
+                        testID="edit-circle"
+                      >
+                        <Icon color={colors.primaryDark} name="pen" size={18} />
+                      </Pressable>
+                    ) : null}
+                  </View>
+                )
+              : undefined,
         }}
       />
 
@@ -609,6 +619,15 @@ const styles = StyleSheet.create({
   feedbackError: {
     color: colors.errorText,
     ...typography.itemMeta,
+  },
+  headerActions: {
+    flexDirection: 'row',
+  },
+  headerButton: {
+    alignItems: 'center',
+    height: 44,
+    justifyContent: 'center',
+    width: 44,
   },
   hiddenMembers: {
     color: colors.secondary,

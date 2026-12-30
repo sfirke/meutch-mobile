@@ -470,7 +470,8 @@ export async function fetchUnreadCount(
 }
 
 /** A conversation hangs off exactly one subject; the backend 422s on both or neither. */
-export type ConversationSubject = { itemId: string } | { requestId: string };
+export type ConversationSubject =
+  { itemId: string; shareToken?: string } | { requestId: string };
 
 /**
  * Starts, or continues, the viewer's conversation about an item or request.
@@ -483,7 +484,10 @@ export async function startConversation(
 ): Promise<MessageSummary> {
   const target =
     'itemId' in subject
-      ? { item_id: subject.itemId }
+      ? {
+          item_id: subject.itemId,
+          ...(subject.shareToken ? { share_token: subject.shareToken } : {}),
+        }
       : { request_id: subject.requestId };
 
   const response = await fetchImpl(

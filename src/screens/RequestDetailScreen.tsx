@@ -11,6 +11,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { Avatar } from '../components/Avatar';
 import { ErrorState } from '../components/ErrorState';
+import { HeaderShareButton } from '../components/HeaderShareButton';
 import { Icon, type IconName } from '../components/Icon';
 import { LinkedText } from '../components/LinkedText';
 import { MemberPressable } from '../components/MemberPressable';
@@ -33,6 +34,7 @@ import {
   type RequestDisplayStatus,
   type RequestSummary,
 } from '../lib/requests';
+import { getRequestShare } from '../lib/share';
 import {
   isRequestId,
   useRequestDetailQuery,
@@ -356,9 +358,18 @@ export function RequestDetailScreen() {
     );
   }
 
+  const share = data ? getRequestShare(data.request, new Date()) : null;
+
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: DEFAULT_TITLE }} />
+      <Stack.Screen
+        options={{
+          title: DEFAULT_TITLE,
+          headerRight: share
+            ? () => <HeaderShareButton content={share} />
+            : undefined,
+        }}
+      />
 
       <QueryStateView
         error={error}

@@ -93,6 +93,8 @@ export type LoanRequestInput = {
   start_date: string;
   end_date: string;
   message: string;
+  /** From a share link, for a borrower outside the owner's circles. */
+  share_token?: string;
 };
 
 /** `message` is optional; send it only when non-empty. */

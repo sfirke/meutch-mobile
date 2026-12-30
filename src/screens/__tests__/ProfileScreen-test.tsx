@@ -34,6 +34,7 @@ jest.mock('../../config/env', () => ({
     apiBaseUrl: 'https://api.example.test/api/v1',
   },
   buildApiUrl: (path: string) => `https://api.example.test/api/v1${path}`,
+  buildWebUrl: (path: string) => `https://api.example.test${path}`,
 }));
 
 // `about_me` is `null` in the shared fixture, so widen it for the edit tests.

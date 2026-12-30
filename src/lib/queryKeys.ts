@@ -137,7 +137,13 @@ export const itemKeys = {
       'group',
       { kind, id, itemType: itemType ?? 'both' },
     ] as const,
-  detail: (id: string) => [...itemKeys.all, 'detail', id] as const,
+  // Under the item's own detail key, so what refreshes one refreshes both.
+  detail: (id: string, shareToken?: string) =>
+    shareToken
+      ? ([...itemKeys.all, 'detail', id, { shareToken }] as const)
+      : ([...itemKeys.all, 'detail', id] as const),
+  shared: (shareToken: string) =>
+    [...itemKeys.all, 'shared', shareToken] as const,
   // Not under `detail`, so invalidating the detail does not prefix-match it.
   giveawayInterests: (id: string) =>
     [...itemKeys.all, 'giveaway-interests', id] as const,

@@ -28,8 +28,11 @@ const LOAN_REQUEST_FIELDS = ['start_date', 'end_date', 'message'] as const;
 
 // The server says why a 403 refused the request; show that, not generic copy.
 export function RequestLoanScreen() {
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; share_token?: string }>();
   const itemId = (Array.isArray(params.id) ? params.id[0] : params.id) ?? '';
+  const shareToken = Array.isArray(params.share_token)
+    ? params.share_token[0]
+    : params.share_token;
   const router = useRouter();
   const requestLoan = useRequestLoanMutation(itemId);
   const guard = useDiscardGuard();
@@ -78,7 +81,12 @@ export function RequestLoanScreen() {
     }
 
     requestLoan.mutate(
-      { start_date: startDate, end_date: endDate, message },
+      {
+        start_date: startDate,
+        end_date: endDate,
+        message,
+        ...(shareToken ? { share_token: shareToken } : {}),
+      },
       {
         onSuccess: (response) => {
           guard.allowLeave();

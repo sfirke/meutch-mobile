@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { act, renderRouter } from 'expo-router/testing-library';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 
+import { redirectSystemPath } from '../../app/+native-intent';
 import type { ApiFetch } from '../lib/api';
 import type { useSession } from '../session/SessionProvider';
 import MockFontAwesome6 from '../test-utils/mockFontAwesome6';
@@ -156,6 +157,52 @@ describe('landing after sign-in', () => {
     expect(await screen.findByText('Nothing here yet')).toBeTruthy();
     expect(getPathname()).toBe('/');
     expect(screen.queryByTestId('join-circle-prompt')).toBeNull();
+  });
+
+  test.each(['/', '/sign-in'])(
+    'a link opened while signed out at %s opens after sign-in',
+    async (initialUrl) => {
+      const api = buildApi('some');
+
+      mockSetSession(sessionValue('signed-out', api));
+      const { getPathname, getSearchParams } = renderRouter('app', {
+        initialUrl,
+      });
+
+      expect(await screen.findByText('Borrow more, buy less.')).toBeTruthy();
+      act(() => {
+        router.navigate(
+          redirectSystemPath({ path: 'meutch://share/item/a.b' }) as Href,
+        );
+      });
+      await waitFor(() => expect(getPathname()).toBe('/sign-in'));
+      act(() => {
+        mockSetSession(sessionValue('signed-in', api));
+      });
+
+      await waitFor(() => expect(getPathname()).toBe('/item/shared'));
+      expect(getSearchParams()).toEqual({ share_token: 'a.b' });
+    },
+  );
+
+  test('a link opened before signing out is not reopened by the next sign-in', async () => {
+    const api = buildApi('some');
+
+    mockSetSession(sessionValue('signed-in', api));
+    const { getPathname } = renderRouter('app', {
+      initialUrl: redirectSystemPath({ path: 'meutch://share/item/a.b' }),
+    });
+    await waitFor(() => expect(getPathname()).toBe('/item/shared'));
+    act(() => {
+      mockSetSession(sessionValue('signed-out', api));
+    });
+    expect(await screen.findByText('Borrow more, buy less.')).toBeTruthy();
+    act(() => {
+      mockSetSession(sessionValue('signed-in', api));
+    });
+
+    expect(await screen.findByText('Nothing here yet')).toBeTruthy();
+    expect(getPathname()).toBe('/');
   });
 
   test('a failed circles check falls back to the Feed', async () => {

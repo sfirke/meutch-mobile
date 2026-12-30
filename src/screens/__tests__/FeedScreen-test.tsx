@@ -163,9 +163,12 @@ describe('FeedScreen', () => {
     expect(await screen.findByLabelText('Loading')).toBeTruthy();
 
     resolveFetch(jsonResponse({ events: [], pagination: pagination() }));
-    await waitFor(() => expect(screen.queryByLabelText('Loading')).toBeNull(), {
-      timeout: 3000,
-    });
+    await waitFor(
+      () => expect(screen.queryByLabelText('Loading')).not.toBeOnTheScreen(),
+      {
+        timeout: 3000,
+      },
+    );
     await settleCirclesProbe(queryClient);
   });
 

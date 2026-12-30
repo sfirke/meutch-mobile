@@ -166,6 +166,7 @@ function InterestRow({
     interest.user.full_name,
     chosen ? 'chosen now' : null,
     asked ? `asked ${asked}` : null,
+    interest.message,
     messages,
   ]
     .filter(Boolean)

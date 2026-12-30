@@ -1,6 +1,7 @@
 import type { PropsWithChildren } from 'react';
-import { screen } from '@testing-library/react-native';
-import { renderRouter } from 'expo-router/testing-library';
+import { fireEvent, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
+import { act, renderRouter } from 'expo-router/testing-library';
 
 import { useSession } from '../session/SessionProvider';
 import MockFontAwesome6 from '../test-utils/mockFontAwesome6';
@@ -265,5 +266,35 @@ describe('detail stacks', () => {
 
     expect(await screen.findByText('Borrow more, buy less.')).toBeTruthy();
     expect(getPathname()).toBe('/sign-in');
+  });
+
+  test('the first screen of a stack goes back to the tab it came from', async () => {
+    mockSession({ status: 'signed-in', user: member });
+
+    const { getPathname } = renderRouter('app', { initialUrl: '/browse' });
+    act(() => router.push(`/user/${USER_ID}`));
+    fireEvent.press(await screen.findByTestId('header-back'));
+
+    expect(getPathname()).toBe('/browse');
+  });
+
+  test('a screen opened from a link goes back to the feed', async () => {
+    mockSession({ status: 'signed-in', user: member });
+
+    const { getPathname } = renderRouter('app', {
+      initialUrl: `/user/${USER_ID}`,
+    });
+    fireEvent.press(await screen.findByTestId('header-back'));
+
+    expect(getPathname()).toBe('/');
+  });
+
+  test('a form keeps its Cancel button instead', async () => {
+    mockSession({ status: 'signed-in', user: member });
+
+    renderRouter('app', { initialUrl: '/item/new' });
+
+    expect(await screen.findByRole('button', { name: 'Cancel' })).toBeTruthy();
+    expect(screen.queryByTestId('header-back')).toBeNull();
   });
 });

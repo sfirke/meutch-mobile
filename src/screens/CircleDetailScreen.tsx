@@ -23,6 +23,7 @@ import { LinkedText } from '../components/LinkedText';
 import { MemberRow } from '../components/MemberRow';
 import { PagingFooter } from '../components/PagingFooter';
 import { QueryStateView } from '../components/QueryStateView';
+import { useScrollBottomPadding } from '../hooks/useScrollBottomPadding';
 import { describeMembership } from '../lib/circleMembership';
 import { GEOCODING_FAILED_NOTICE } from '../lib/circleWrites';
 import type { CircleDetail, CircleType } from '../lib/circles';
@@ -395,6 +396,7 @@ function CircleDetailBody({
   membersPaging,
   onRefresh,
 }: CircleDetailBodyProps) {
+  const paddingBottom = useScrollBottomPadding();
   const typeChip = circle.circle_type
     ? TYPE_CHIP_META[circle.circle_type]
     : null;
@@ -404,7 +406,7 @@ function CircleDetailBody({
     <KeyboardAwareScrollView
       bottomOffset={spacing[16]}
       keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.content}
+      contentContainerStyle={{ paddingBottom }}
       refreshControl={
         <RefreshControl
           onRefresh={onRefresh}
@@ -595,9 +597,6 @@ const styles = StyleSheet.create({
   chipText: {
     color: colors.secondary,
     ...typography.itemMeta,
-  },
-  content: {
-    paddingBottom: spacing[24],
   },
   description: {
     color: colors.text,

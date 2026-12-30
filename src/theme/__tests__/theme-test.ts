@@ -1,12 +1,45 @@
 import { colors, radii, shadows } from '../index';
 
-// Regression guard: these values must keep matching the original brand
-// styles inlined in AppShell before the theme extraction.
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((start) => {
+    const channel = parseInt(hex.slice(start, start + 2), 16) / 255;
+
+    return channel <= 0.04045
+      ? channel / 12.92
+      : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+
+  return (light + 0.05) / (dark + 0.05);
+}
+
 describe('theme', () => {
+  test.each([
+    ['text', 'surface'],
+    ['secondary', 'background'],
+    ['secondary', 'surface'],
+    ['secondary', 'secondaryBackground'],
+    ['primaryDark', 'background'],
+    ['primaryDark', 'surface'],
+    ['primaryDark', 'secondaryBackground'],
+    ['onPrimaryText', 'primaryDark'],
+    ['onPrimaryText', 'success'],
+    ['onPrimaryText', 'danger'],
+  ] as const)('%s is readable on %s', (foreground, background) => {
+    expect(
+      contrast(colors[foreground], colors[background]),
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
   test('pins the brand colors', () => {
     expect(colors.primary).toBe('#4fd1c7');
-    expect(colors.primaryDark).toBe('#319795');
-    expect(colors.secondary).toBe('#718096');
+    expect(colors.primaryDark).toBe('#0f5f5c');
+    expect(colors.secondary).toBe('#5b6a6e');
     expect(colors.warning).toBe('#f6ad55');
     expect(colors.background).toBe('#fffffe');
     expect(colors.surface).toBe('#f7fafc');

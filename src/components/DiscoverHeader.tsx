@@ -18,6 +18,8 @@ import {
 import { Icon } from './Icon';
 
 export type DiscoverHeaderProps = {
+  /** Leaves out the suggestions, so search results aren't pushed off screen. */
+  isSearching: boolean;
   /** Only once the profile says so; unknown shows nothing. */
   showLocationHint: boolean;
   onSetLocation: () => void;
@@ -86,6 +88,7 @@ function RecommendationsSection({
 
 /** Discover's extras above the circle list. */
 export function DiscoverHeader({
+  isSearching,
   showLocationHint,
   onSetLocation,
   onOpenCircleId,
@@ -104,7 +107,7 @@ export function DiscoverHeader({
         <Icon color={colors.secondary} name="chevron" size={12} />
       </Pressable>
 
-      {showLocationHint ? (
+      {showLocationHint && !isSearching ? (
         <Pressable
           accessibilityRole="button"
           onPress={onSetLocation}
@@ -122,7 +125,9 @@ export function DiscoverHeader({
         </Pressable>
       ) : null}
 
-      <RecommendationsSection onOpenCircle={onOpenCircle} />
+      {isSearching ? null : (
+        <RecommendationsSection onOpenCircle={onOpenCircle} />
+      )}
     </View>
   );
 }

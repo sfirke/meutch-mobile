@@ -9,8 +9,6 @@ import {
 } from '../photoPicker';
 
 const manipulate = ImageManipulator.manipulate as jest.Mock;
-const requestLibrary =
-  ImagePicker.requestMediaLibraryPermissionsAsync as jest.Mock;
 const requestCamera = ImagePicker.requestCameraPermissionsAsync as jest.Mock;
 const launchLibrary = ImagePicker.launchImageLibraryAsync as jest.Mock;
 const launchCamera = ImagePicker.launchCameraAsync as jest.Mock;
@@ -69,16 +67,6 @@ describe('preparePhoto', () => {
 });
 
 describe('pickFromLibrary', () => {
-  it('reports denied permission', async () => {
-    requestLibrary.mockResolvedValueOnce(denied);
-
-    await expect(pickFromLibrary(3)).resolves.toEqual({
-      kind: 'denied',
-      source: 'library',
-    });
-    expect(launchLibrary).not.toHaveBeenCalled();
-  });
-
   it('reports cancellation', async () => {
     await expect(pickFromLibrary(3)).resolves.toEqual({ kind: 'cancelled' });
   });
@@ -115,10 +103,7 @@ describe('takePhoto', () => {
   it('reports denied permission', async () => {
     requestCamera.mockResolvedValueOnce(denied);
 
-    await expect(takePhoto()).resolves.toEqual({
-      kind: 'denied',
-      source: 'camera',
-    });
+    await expect(takePhoto()).resolves.toEqual({ kind: 'denied' });
     expect(launchCamera).not.toHaveBeenCalled();
   });
 

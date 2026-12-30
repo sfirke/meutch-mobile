@@ -121,7 +121,9 @@ describe('<GiveawayThreadBanner />', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await waitFor(() =>
-      expect(screen.queryByTestId('giveaway-thread-banner')).toBeNull(),
+      expect(
+        screen.queryByTestId('giveaway-thread-banner'),
+      ).not.toBeOnTheScreen(),
     );
   });
 
@@ -136,7 +138,9 @@ describe('<GiveawayThreadBanner />', () => {
 
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     await waitFor(() =>
-      expect(screen.queryByTestId('giveaway-thread-banner')).toBeNull(),
+      expect(
+        screen.queryByTestId('giveaway-thread-banner'),
+      ).not.toBeOnTheScreen(),
     );
     expect(screen.queryByText('Nope.')).toBeNull();
   });
@@ -236,7 +240,7 @@ describe('<GiveawayThreadBanner />', () => {
     fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
 
     await waitFor(() =>
-      expect(screen.queryByTestId('confirm-dialog')).toBeNull(),
+      expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen(),
     );
 
     const call = fetchMock.mock.calls.find(([path, init]) => {

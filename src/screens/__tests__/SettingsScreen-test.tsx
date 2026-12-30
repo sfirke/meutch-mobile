@@ -89,7 +89,7 @@ describe('settings screen', () => {
 
     resolveFetch(jsonResponse(settingsRoute()));
     await waitFor(() =>
-      expect(screen.queryByLabelText('Loading settings')).toBeNull(),
+      expect(screen.queryByLabelText('Loading settings')).not.toBeOnTheScreen(),
     );
   });
 

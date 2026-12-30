@@ -141,6 +141,8 @@ export type UserSummary = {
   full_name: string;
   profile_image_url: string | null;
   profile_viewable: boolean;
+  /** Set for Meutch's own account, which isn't a person. */
+  is_system?: true;
 };
 
 export function parseUserSummary(value: unknown, message: string): UserSummary {
@@ -152,6 +154,7 @@ export function parseUserSummary(value: unknown, message: string): UserSummary {
     first_name: firstName,
     full_name: fullName,
     id,
+    is_system: isSystem,
     last_name: lastName,
     profile_image_url: profileImageUrl,
     profile_viewable: profileViewable,
@@ -160,7 +163,8 @@ export function parseUserSummary(value: unknown, message: string): UserSummary {
   if (
     !isString(id) ||
     !isString(firstName) ||
-    !isString(lastName) ||
+    // Blank for Meutch's own account.
+    typeof lastName !== 'string' ||
     !isString(fullName) ||
     !isNullableString(profileImageUrl)
   ) {
@@ -175,6 +179,7 @@ export function parseUserSummary(value: unknown, message: string): UserSummary {
     profile_image_url: normalizeImageUrl(profileImageUrl),
     profile_viewable:
       typeof profileViewable === 'boolean' ? profileViewable : false,
+    ...(isSystem === true && { is_system: true }),
   };
 }
 

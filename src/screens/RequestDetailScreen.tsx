@@ -16,9 +16,13 @@ import { LinkedText } from '../components/LinkedText';
 import { MemberPressable } from '../components/MemberPressable';
 import { MessageComposer } from '../components/MessageComposer';
 import { QueryStateView } from '../components/QueryStateView';
+import { RequestOwnerActions } from '../components/RequestOwnerActions';
+import { useScrollBottomPadding } from '../hooks/useScrollBottomPadding';
 import type { ErrorCopyOverrides } from '../lib/errorCopy';
+import { requestKeys } from '../lib/queryKeys';
 import { formatRelativeTime } from '../lib/relativeTime';
 import {
+  canOfferItem,
   describeRequestStatus,
   formatFulfilledDate,
   formatRequestDate,
@@ -29,11 +33,11 @@ import {
   type RequestDisplayStatus,
   type RequestSummary,
 } from '../lib/requests';
-import { webOnlyNote } from '../lib/webOnly';
 import {
   isRequestId,
   useRequestDetailQuery,
 } from '../query/useRequestDetailQuery';
+import { useRefreshOnFocus } from '../query/useRefreshOnFocus';
 import { useSession } from '../session/SessionProvider';
 import { colors, radii, spacing, typography } from '../theme';
 
@@ -153,21 +157,27 @@ function ConversationList({
 type RequestDetailBodyProps = {
   request: RequestSummary;
   conversations: RequestConversation[];
-  isOwner: boolean;
+  viewerId: string | null;
   isRefreshing: boolean;
   onRefresh: () => void;
   onOpenThread: (messageId: string) => void;
+  onOffer: () => void;
+  onDeleted: () => void;
 };
 
 function RequestDetailBody({
   request,
   conversations,
-  isOwner,
+  viewerId,
   isRefreshing,
   onRefresh,
   onOpenThread,
+  onOffer,
+  onDeleted,
 }: RequestDetailBodyProps) {
   const now = useMemo(() => new Date(), []);
+  const paddingBottom = useScrollBottomPadding();
+  const isOwner = viewerId !== null && request.user.id === viewerId;
   const isExpired = isRequestExpired(request, now);
   const isOpen = request.status === 'open' && !isExpired;
   const banner = buildStatusBanner(
@@ -180,7 +190,7 @@ function RequestDetailBody({
   return (
     <KeyboardAwareScrollView
       bottomOffset={spacing[16]}
-      contentContainerStyle={styles.content}
+      contentContainerStyle={{ paddingBottom }}
       keyboardShouldPersistTaps="handled"
       refreshControl={
         <RefreshControl
@@ -258,18 +268,18 @@ function RequestDetailBody({
         </View>
       </View>
 
-      {isOwner ? (
+      {isOwner && viewerId !== null ? (
         <>
           <ConversationList
             conversations={conversations}
             now={now}
             onPress={onOpenThread}
           />
-          <View style={styles.actionCard}>
-            <Text style={styles.note}>
-              {webOnlyNote('Edit, fulfill, or delete this request')}
-            </Text>
-          </View>
+          <RequestOwnerActions
+            onDeleted={onDeleted}
+            request={request}
+            viewerId={viewerId}
+          />
         </>
       ) : isOpen ? (
         <View style={styles.actionCard}>
@@ -281,9 +291,21 @@ function RequestDetailBody({
             subject={subject}
             testID="request-composer"
           />
-          <Text style={styles.note}>
-            {webOnlyNote('Offer one of your items')}
-          </Text>
+          {canOfferItem(request, viewerId, now) ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={onOffer}
+              style={({ pressed }) => [
+                styles.secondaryButton,
+                pressed && styles.pressed,
+              ]}
+              testID="request-offer-item"
+            >
+              <Text style={styles.secondaryButtonLabel}>
+                Offer one of my items
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
       ) : (
         <View style={styles.actionCard}>
@@ -301,6 +323,10 @@ export function RequestDetailScreen() {
   const { user } = useSession();
   const { data, error, isPending, isFetching, isRefetching, refetch } =
     useRequestDetailQuery(rawId);
+  const detailKey = useMemo(() => requestKeys.detail(rawId ?? ''), [rawId]);
+
+  // Picks up edits and a found status made on screens pushed from here.
+  useRefreshOnFocus(detailKey);
 
   const handleOpenThread = useCallback(
     (messageId: string) => {
@@ -308,6 +334,18 @@ export function RequestDetailScreen() {
     },
     [router],
   );
+
+  const handleOffer = useCallback(() => {
+    router.push(`/request/${rawId}/offer`);
+  }, [rawId, router]);
+
+  const handleDeleted = useCallback(() => {
+    if (router.canGoBack()) {
+      router.back();
+    } else {
+      router.replace('/(tabs)');
+    }
+  }, [router]);
 
   if (!isRequestId(rawId)) {
     return (
@@ -336,13 +374,15 @@ export function RequestDetailScreen() {
         {data ? (
           <RequestDetailBody
             conversations={data.conversations}
-            isOwner={user !== null && data.request.user.id === user.id}
             isRefreshing={isRefetching}
+            onDeleted={handleDeleted}
+            onOffer={handleOffer}
             onOpenThread={handleOpenThread}
             onRefresh={() => {
               void refetch();
             }}
             request={data.request}
+            viewerId={user?.id ?? null}
           />
         ) : null}
       </QueryStateView>
@@ -395,9 +435,6 @@ const styles = StyleSheet.create({
   chipText: {
     color: colors.secondary,
     ...typography.itemMeta,
-  },
-  content: {
-    paddingBottom: spacing[24],
   },
   conversationBody: {
     flex: 1,
@@ -455,6 +492,22 @@ const styles = StyleSheet.create({
   screen: {
     backgroundColor: colors.background,
     flex: 1,
+  },
+  secondaryButton: {
+    alignItems: 'center',
+    backgroundColor: colors.background,
+    borderColor: colors.border,
+    borderRadius: radii.sm,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: spacing[8],
+    justifyContent: 'center',
+    paddingHorizontal: spacing[16],
+    paddingVertical: spacing[12],
+  },
+  secondaryButtonLabel: {
+    color: colors.text,
+    ...typography.buttonSmall,
   },
   section: {
     gap: spacing[10],

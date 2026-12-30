@@ -1,9 +1,10 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import type { QueryClient } from '@tanstack/react-query';
 import { useRouter } from 'expo-router';
 
 import type { ApiFetch } from '../../lib/api';
 import type { FeedPage } from '../../lib/feed';
-import { feedKeys } from '../../lib/queryKeys';
+import { circleKeys, feedKeys } from '../../lib/queryKeys';
 import MockFontAwesome6 from '../../test-utils/mockFontAwesome6';
 import {
   defaultProfileFixture,
@@ -83,22 +84,45 @@ function headlineFor(event: {
   return `${event.actor_name} ${event.action} · ${event.title}`;
 }
 
-// Answers the filter sheet's profile read and passes every other path to
+const HAS_CIRCLES_PATH = '/circles?membership=mine&per_page=1';
+
+function hasCirclesResponse(total: number) {
+  return jsonResponse({ circles: [], pagination: pagination({ total }) });
+}
+
+// Answers the filter sheet's profile read and the "has any circles" probe
+// (yes, by default, so no join prompt), and passes every other path to
 // `handler`.
 function routeFeed(
   handler: (path: string) => Response | Promise<Response>,
   profile = defaultProfileFixture,
+  circlesTotal = 1,
 ) {
   return jest.fn(async (path: string) =>
-    path === '/me/profile' ? jsonResponse({ user: profile }) : handler(path),
+    path === '/me/profile'
+      ? jsonResponse({ user: profile })
+      : path === HAS_CIRCLES_PATH
+        ? hasCirclesResponse(circlesTotal)
+        : handler(path),
   ) as jest.MockedFunction<ApiFetch>;
 }
 
-// Every request except the profile read.
+// The probe starts once the feed answers; tests that end right then wait for
+// it so its update lands inside act.
+async function settleCirclesProbe(queryClient: QueryClient) {
+  await waitFor(() =>
+    expect(queryClient.getQueryState(circleKeys.hasAny())?.status).toBe(
+      'success',
+    ),
+  );
+  await waitFor(() => expect(queryClient.isFetching()).toBe(0));
+}
+
+// Every request except the profile read and the circles probe.
 function feedPaths(authenticatedApiFetch: jest.MockedFunction<ApiFetch>) {
   return authenticatedApiFetch.mock.calls
     .map(([path]) => path)
-    .filter((path) => path !== '/me/profile');
+    .filter((path) => path !== '/me/profile' && path !== HAS_CIRCLES_PATH);
 }
 
 function openFilters() {
@@ -134,7 +158,7 @@ describe('FeedScreen', () => {
         }),
     );
 
-    renderFeedScreen(authenticatedApiFetch);
+    const { queryClient } = renderFeedScreen(authenticatedApiFetch);
 
     expect(await screen.findByLabelText('Loading')).toBeTruthy();
 
@@ -142,6 +166,7 @@ describe('FeedScreen', () => {
     await waitFor(() => expect(screen.queryByLabelText('Loading')).toBeNull(), {
       timeout: 3000,
     });
+    await settleCirclesProbe(queryClient);
   });
 
   test('renders cards for a populated feed and requests page 1', async () => {
@@ -441,9 +466,11 @@ describe('FeedScreen', () => {
 
       expect(await screen.findByText(headlineFor(allEvent))).toBeTruthy();
       expect(screen.getByText('Filters')).toBeTruthy();
-      expect(
-        authenticatedApiFetch.mock.calls.map(([path]) => path).sort(),
-      ).toEqual(['/feed?page=1', '/me/profile']);
+      await waitFor(() =>
+        expect(
+          authenticatedApiFetch.mock.calls.map(([path]) => path).sort(),
+        ).toEqual([HAS_CIRCLES_PATH, '/feed?page=1', '/me/profile']),
+      );
     });
 
     test('applies a scope only when Apply is tapped', async () => {
@@ -572,8 +599,9 @@ describe('FeedScreen', () => {
         path === '/feed?page=1' ? page([allEvent]) : pendingFiltered,
       );
 
-      renderFeedScreen(authenticatedApiFetch);
+      const { queryClient } = renderFeedScreen(authenticatedApiFetch);
       expect(await screen.findByText(headlineFor(allEvent))).toBeTruthy();
+      await settleCirclesProbe(queryClient);
 
       openFilters();
       fireEvent.press(screen.getByRole('tab', { name: 'My circles' }));
@@ -640,5 +668,129 @@ describe('FeedScreen', () => {
         ]),
       );
     });
+  });
+});
+
+describe('FeedScreen join prompt', () => {
+  const navigate = jest.fn();
+  const CIRCLE_ID = 'dddddddd-1111-4111-8111-111111111111';
+  const RECOMMENDATION_PATH = '/circles/recommendations?limit=1';
+
+  const recommendation = {
+    circle: {
+      id: CIRCLE_ID,
+      name: 'Oak Street Tool Library',
+      description: null,
+      circle_type: 'open',
+      is_regional: true,
+      regional_radius_miles: 10,
+      created_at: '2026-01-15T09:00:00+00:00',
+      image_url: null,
+      requires_join_approval: false,
+      member_count: 12,
+      is_member: false,
+      is_admin: false,
+      has_pending_join_request: false,
+      pending_join_request_count: 0,
+      distance: '2-5 mi',
+    },
+    join_label: 'Join circle',
+    activity_text: '5 items shared this month',
+  };
+
+  function routeNoCircles(
+    events: unknown[],
+    recommendations: () => Response = () =>
+      jsonResponse({ recommendations: [recommendation] }),
+  ) {
+    return routeFeed(
+      (path) =>
+        path === RECOMMENDATION_PATH
+          ? recommendations()
+          : jsonResponse({ events, pagination: pagination() }),
+      defaultProfileFixture,
+      0,
+    );
+  }
+
+  beforeEach(() => {
+    jest.mocked(useRouter).mockReturnValue({
+      push,
+      navigate,
+    } as unknown as ReturnType<typeof useRouter>);
+  });
+
+  test('suggests one circle to a member in no circles', async () => {
+    const authenticatedApiFetch = routeNoCircles([]);
+
+    renderFeedScreen(authenticatedApiFetch);
+
+    const prompt = await screen.findByTestId('join-circle-prompt');
+
+    expect(prompt).toHaveTextContent(/Join a circle to get started/);
+    expect(await screen.findByText('5 items shared this month')).toBeTruthy();
+    expect(prompt).toHaveTextContent(
+      /Start with Oak Street Tool Library, 2-5 mi away\. It has 12 members\./,
+    );
+    expect(screen.getByTestId('regional-badge')).toBeTruthy();
+    // The empty feed copy stays below the prompt.
+    expect(screen.getByText('Nothing here yet')).toBeTruthy();
+    expect(authenticatedApiFetch.mock.calls.map(([path]) => path)).toContain(
+      RECOMMENDATION_PATH,
+    );
+
+    fireEvent.press(screen.getByTestId('join-circle-prompt-circle'));
+    expect(push).toHaveBeenCalledWith(`/circle/${CIRCLE_ID}`);
+
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Find circles to join' }),
+    );
+    expect(navigate).toHaveBeenCalledWith('/circles?view=discover');
+  });
+
+  test('shows the prompt above activity the member can already see', async () => {
+    const event = giveawayEvent();
+    const authenticatedApiFetch = routeNoCircles([event]);
+
+    renderFeedScreen(authenticatedApiFetch);
+
+    expect(await screen.findByText(headlineFor(event))).toBeTruthy();
+    expect(await screen.findByTestId('join-circle-prompt')).toBeTruthy();
+  });
+
+  test('falls back to general copy when no suggestion loads', async () => {
+    const authenticatedApiFetch = routeNoCircles([], () =>
+      jsonResponse({ error: { code: 'SERVER_ERROR', message: 'Oops.' } }, 500),
+    );
+
+    renderFeedScreen(authenticatedApiFetch);
+
+    expect(
+      await screen.findByText(
+        'Circles connect you with nearby people who share, request, and lend items.',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Find circles to join' }),
+    ).toBeTruthy();
+  });
+
+  test('shows no prompt to a member in a circle', async () => {
+    const authenticatedApiFetch = routeFeed(() =>
+      jsonResponse({ events: [], pagination: pagination() }),
+    );
+
+    renderFeedScreen(authenticatedApiFetch);
+
+    expect(await screen.findByText('Nothing here yet')).toBeTruthy();
+    await waitFor(() =>
+      expect(authenticatedApiFetch.mock.calls.map(([path]) => path)).toContain(
+        HAS_CIRCLES_PATH,
+      ),
+    );
+    expect(screen.queryByTestId('join-circle-prompt')).toBeNull();
+    expect(
+      authenticatedApiFetch.mock.calls.map(([path]) => path),
+    ).not.toContain(RECOMMENDATION_PATH);
   });
 });

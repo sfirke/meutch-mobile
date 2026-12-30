@@ -16,13 +16,13 @@ type TypeChipMeta = {
   icon: IconName;
 };
 
-const TYPE_CHIP_META: Record<CircleType, TypeChipMeta> = {
+export const TYPE_CHIP_META: Record<CircleType, TypeChipMeta> = {
   open: { label: 'Open', icon: 'members' },
   closed: { label: 'Closed', icon: 'lock' },
   secret: { label: 'Secret', icon: 'lock' },
 };
 
-function getMemberCountLabel(memberCount: number): string {
+export function getMemberCountLabel(memberCount: number): string {
   return `${memberCount} member${memberCount === 1 ? '' : 's'}`;
 }
 
@@ -202,3 +202,6 @@ const styles = StyleSheet.create({
     ...typography.itemName,
   },
 });
+
+/** Shared with cards that extend this layout, e.g. circle recommendations. */
+export { styles as circleCardStyles };

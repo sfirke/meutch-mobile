@@ -10,6 +10,8 @@ import {
   mockSession,
 } from '../../test-utils/renderWithProviders';
 import { circleKeys, feedKeys, itemKeys } from '../../lib/queryKeys';
+import { useCircleRecommendationsQuery } from '../useCircleRecommendationsQuery';
+import { useHasCirclesQuery } from '../useHasCirclesQuery';
 import { useJoinCircleMutation } from '../useJoinCircleMutation';
 
 jest.mock('../../session/SessionProvider', () => ({ useSession: jest.fn() }));
@@ -79,6 +81,46 @@ test('becoming a member also invalidates the feed and items', async () => {
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: circleKeys.all });
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: feedKeys.all });
   expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: itemKeys.all });
+});
+
+test('joining marks the recommendations and the has-any probe stale', async () => {
+  const queryClient = createTestQueryClient();
+  const authenticatedApiFetch = mockApiFetch({
+    [`POST /circles/${CIRCLE_ID}/join`]: {
+      membership_status: 'member',
+      join_request: null,
+    },
+  });
+
+  queryClient.setQueryData(circleKeys.recommendations(4), []);
+  queryClient.setQueryData(circleKeys.hasAny(), false);
+  mockSession({ authenticatedApiFetch });
+
+  // Disabled observers keep the seeded entries alive (the test client's
+  // gcTime is 0) without fetching them.
+  const { result } = renderHook(
+    () => {
+      useCircleRecommendationsQuery(4, { enabled: false });
+      useHasCirclesQuery({ enabled: false });
+
+      return useJoinCircleMutation(CIRCLE_ID);
+    },
+    { wrapper: createWrapper(queryClient) },
+  );
+
+  await act(async () => {
+    await result.current.mutateAsync(undefined);
+  });
+
+  await waitFor(() =>
+    expect(
+      queryClient.getQueryState(circleKeys.recommendations(4))?.isInvalidated,
+    ).toBe(true),
+  );
+  expect(queryClient.getQueryState(circleKeys.hasAny())?.isInvalidated).toBe(
+    true,
+  );
+  expect(authenticatedApiFetch).toHaveBeenCalledTimes(1);
 });
 
 test('a failed join does not invalidate and exposes the ApiError', async () => {

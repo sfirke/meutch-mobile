@@ -12,6 +12,8 @@ import { refreshCircleCaches } from './circleCacheUpdates';
 export type JoinRequestDecisionInput = {
   requestId: string;
   decision: JoinRequestDecision;
+  /** Rejections only; the requester sees it as from the circle's admins. */
+  message?: string;
 };
 
 export function useJoinRequestDecisionMutation(circleId: string) {
@@ -19,8 +21,14 @@ export function useJoinRequestDecisionMutation(circleId: string) {
   const queryClient = useQueryClient();
 
   return useMutation<{ status: string }, Error, JoinRequestDecisionInput>({
-    mutationFn: ({ requestId, decision }) =>
-      decideJoinRequest(authenticatedApiFetch, circleId, requestId, decision),
+    mutationFn: ({ requestId, decision, message }) =>
+      decideJoinRequest(
+        authenticatedApiFetch,
+        circleId,
+        requestId,
+        decision,
+        message,
+      ),
     onSuccess: () => refreshCircleCaches(queryClient, circleId),
   });
 }

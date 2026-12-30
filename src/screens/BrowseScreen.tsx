@@ -235,7 +235,7 @@ export function BrowseScreen({
         <EmptyState
           actionLabel="Find circles"
           message="Items on Meutch are shared inside circles. Once you belong to one, everything its members are sharing shows up here."
-          onAction={() => router.navigate('/circles')}
+          onAction={() => router.navigate('/circles?view=discover')}
           title="Join a circle to see items"
         />
       );

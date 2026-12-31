@@ -12,6 +12,13 @@ import {
 
 import { colors, radii, spacing, typography } from '../theme';
 
+type DialogAlternative = {
+  label: string;
+  onPress: () => void;
+  pending?: boolean;
+  pendingLabel?: string;
+};
+
 type ConfirmDialogProps = {
   visible: boolean;
   title: string;
@@ -21,6 +28,8 @@ type ConfirmDialogProps = {
   confirmLabel: string;
   cancelLabel?: string;
   destructive?: boolean;
+  /** A better choice than confirming. It becomes the dialog's main button. */
+  alternative?: DialogAlternative;
   pending?: boolean;
   pendingLabel?: string;
   error?: string | null;
@@ -56,14 +65,18 @@ export function ConfirmDialog({
   confirmLabel,
   cancelLabel = 'Cancel',
   destructive = false,
+  alternative,
   pending = false,
   pendingLabel,
   error,
   onConfirm,
   onCancel,
 }: ConfirmDialogProps) {
+  const busy = pending || (alternative?.pending ?? false);
+  const quietConfirm = alternative != null && destructive;
+
   const cancel = () => {
-    if (!pending) {
+    if (!busy) {
       onCancel();
     }
   };
@@ -100,13 +113,13 @@ export function ConfirmDialog({
           <View style={styles.buttons}>
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ disabled: pending }}
-              disabled={pending}
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
               onPress={onCancel}
               style={({ pressed }) => [
                 styles.button,
                 styles.cancelButton,
-                pending && styles.disabled,
+                busy && styles.disabled,
                 pressed && styles.pressed,
               ]}
             >
@@ -114,24 +127,60 @@ export function ConfirmDialog({
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityState={{ disabled: pending }}
-              disabled={pending}
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
               onPress={onConfirm}
               style={({ pressed }) => [
                 styles.button,
                 destructive ? styles.destructiveButton : styles.confirmButton,
-                pending && styles.disabled,
+                quietConfirm && styles.quietDestructiveButton,
+                busy && styles.disabled,
                 pressed && styles.pressed,
               ]}
               testID="confirm-dialog-confirm"
             >
               {pending ? (
-                <ActivityIndicator color={colors.onPrimaryText} size="small" />
+                <ActivityIndicator
+                  color={quietConfirm ? colors.danger : colors.onPrimaryText}
+                  size="small"
+                />
               ) : null}
-              <Text style={styles.confirmLabel}>
+              <Text
+                style={[
+                  styles.confirmLabel,
+                  quietConfirm && styles.quietDestructiveLabel,
+                ]}
+              >
                 {pending ? (pendingLabel ?? confirmLabel) : confirmLabel}
               </Text>
             </Pressable>
+            {alternative ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ disabled: busy }}
+                disabled={busy}
+                onPress={alternative.onPress}
+                style={({ pressed }) => [
+                  styles.button,
+                  styles.confirmButton,
+                  busy && styles.disabled,
+                  pressed && styles.pressed,
+                ]}
+                testID="confirm-dialog-alternative"
+              >
+                {alternative.pending ? (
+                  <ActivityIndicator
+                    color={colors.onPrimaryText}
+                    size="small"
+                  />
+                ) : null}
+                <Text style={styles.confirmLabel}>
+                  {alternative.pending
+                    ? (alternative.pendingLabel ?? alternative.label)
+                    : alternative.label}
+                </Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       </DialogRoot>
@@ -175,6 +224,7 @@ const styles = StyleSheet.create({
   },
   buttons: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: spacing[12],
     justifyContent: 'flex-end',
   },
@@ -197,6 +247,14 @@ const styles = StyleSheet.create({
   },
   destructiveButton: {
     backgroundColor: colors.danger,
+  },
+  quietDestructiveButton: {
+    backgroundColor: colors.surface,
+    borderColor: colors.danger,
+    borderWidth: 1,
+  },
+  quietDestructiveLabel: {
+    color: colors.danger,
   },
   disabled: {
     opacity: 0.5,

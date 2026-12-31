@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import { Modal, StyleSheet } from 'react-native';
 
+import { colors } from '../../theme';
 import { ConfirmDialog } from '../ConfirmDialog';
 
 function renderDialog(
@@ -62,6 +63,34 @@ describe('<ConfirmDialog />', () => {
 
     fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  test('offers an alternative beside a quieter destructive confirm', () => {
+    const onPress = jest.fn();
+    const { onConfirm } = renderDialog({
+      destructive: true,
+      alternative: { label: 'Archive', onPress },
+    });
+
+    fireEvent.press(screen.getByRole('button', { name: 'Archive' }));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(confirmBackground()).toBe(colors.surface);
+  });
+
+  test('disables every button while the alternative is pending', () => {
+    renderDialog({
+      alternative: {
+        label: 'Archive',
+        onPress: jest.fn(),
+        pending: true,
+        pendingLabel: 'Archiving...',
+      },
+    });
+
+    for (const name of ['Cancel', 'Delete', 'Archiving...']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
+    }
   });
 
   test('calls onCancel on backdrop press and hardware back', () => {

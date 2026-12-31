@@ -769,6 +769,121 @@ describe('<ItemDetailScreen /> owner actions', () => {
     expectOnlyReads(authenticatedApiFetch);
     expect(mockBack).not.toHaveBeenCalled();
   });
+
+  describe('deleting an unclaimed giveaway', () => {
+    const giveaway = {
+      is_giveaway: true,
+      claim_status: 'unclaimed' as const,
+      interested_count: 0,
+    };
+    const NUDGE = 'If you gave it away, mark it as given away instead.';
+
+    test('offers marking it as given away, without deleting', async () => {
+      const { authenticatedApiFetch } = renderScreen({
+        ...ownerOptions,
+        item: giveaway,
+      });
+      const claimed = buildItem({
+        ...giveaway,
+        available: false,
+        claim_status: 'claimed',
+      });
+
+      fireEvent.press(await screen.findByTestId('item-delete'));
+      expect(screen.getByText(new RegExp(NUDGE))).toBeTruthy();
+      expect(screen.queryByText(/interested people/)).toBeNull();
+
+      authenticatedApiFetch.mockResolvedValue(
+        jsonResponse({
+          item: claimed,
+          viewer: buildViewer(ownerOptions.viewer),
+        }),
+      );
+      fireEvent.press(screen.getByTestId('confirm-dialog-alternative'));
+
+      await waitFor(() => {
+        expect(screen.queryByTestId('confirm-dialog')).not.toBeOnTheScreen();
+      });
+
+      const writes = authenticatedApiFetch.mock.calls.filter(
+        ([, init]) => ((init as RequestInit)?.method ?? 'GET') !== 'GET',
+      );
+
+      expect(writes).toHaveLength(1);
+      expect(writes[0][0]).toBe(`/items/${ITEM_ID}/mark-given-away`);
+      expect(mockBack).not.toHaveBeenCalled();
+      expect(await screen.findByText('Rehomed')).toBeTruthy();
+    });
+
+    test('points to the interested people when members asked', async () => {
+      renderScreen({
+        ...ownerOptions,
+        item: { ...giveaway, interested_count: 2 },
+      });
+
+      fireEvent.press(await screen.findByTestId('item-delete'));
+      expect(
+        screen.getByText(/choose them from the interested people/),
+      ).toBeTruthy();
+    });
+
+    test('can still be deleted', async () => {
+      const { authenticatedApiFetch } = renderScreen({
+        ...ownerOptions,
+        item: giveaway,
+      });
+
+      respondToDelete(authenticatedApiFetch);
+      fireEvent.press(await screen.findByTestId('item-delete'));
+      fireEvent.press(screen.getByTestId('confirm-dialog-confirm'));
+
+      await waitFor(() => {
+        expect(mockBack).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    test('shows why marking it failed', async () => {
+      const { authenticatedApiFetch } = renderScreen({
+        ...ownerOptions,
+        item: giveaway,
+      });
+      const item = buildItem(giveaway);
+
+      fireEvent.press(await screen.findByTestId('item-delete'));
+      authenticatedApiFetch.mockImplementation(
+        async (_path: string, init?: RequestInit) =>
+          init?.method === 'POST'
+            ? jsonResponse(
+                {
+                  error: {
+                    code: 'CONFLICT',
+                    message: 'This giveaway is no longer available.',
+                  },
+                },
+                409,
+              )
+            : jsonResponse({ item, viewer: buildViewer(ownerOptions.viewer) }),
+      );
+      fireEvent.press(screen.getByTestId('confirm-dialog-alternative'));
+
+      expect(
+        await screen.findByTestId('confirm-dialog-error'),
+      ).toHaveTextContent('This giveaway is no longer available.');
+    });
+
+    test.each([
+      ['a loan item', {}],
+      [
+        'a giveaway pending pickup',
+        { ...giveaway, claim_status: 'pending_pickup' as const },
+      ],
+    ])('is not offered for %s', async (_name, item) => {
+      renderScreen({ ...ownerOptions, item });
+
+      fireEvent.press(await screen.findByTestId('item-delete'));
+      expect(screen.queryByTestId('confirm-dialog-alternative')).toBeNull();
+    });
+  });
 });
 
 describe('<ItemDetailScreen /> messaging the owner', () => {

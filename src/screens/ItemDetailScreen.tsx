@@ -30,6 +30,7 @@ import type { ItemDetail, ItemViewerState } from '../lib/items';
 import { DELETED_USER_NAME } from '../lib/parse';
 import { itemKeys } from '../lib/queryKeys';
 import { useDeleteItemMutation } from '../query/useDeleteItemMutation';
+import { useGiveawayActionMutation } from '../query/useGiveawayActionMutation';
 import { isItemId, useItemDetailQuery } from '../query/useItemDetailQuery';
 import { useRefreshOnFocus } from '../query/useRefreshOnFocus';
 import { useSession } from '../session/SessionProvider';
@@ -218,17 +219,49 @@ function describeAffordance(
   return { actionLabel: 'Request to Borrow', notes: [] };
 }
 
-function OwnerActions({ itemId }: { itemId: string }) {
+function describeDelete(item: ItemDetail): string {
+  if (!isUnclaimedGiveaway(item)) {
+    return "This can't be undone.";
+  }
+
+  const recipientHint =
+    (item.interested_count ?? 0) > 0
+      ? '\n\nIf someone who asked here got it, choose them from the interested people.'
+      : '';
+
+  return `If you gave it away, mark it as given away instead. That keeps a record of what your community has shared.${recipientHint}\n\nDeleting can't be undone.`;
+}
+
+function isUnclaimedGiveaway(item: ItemDetail): boolean {
+  return (
+    item.is_giveaway &&
+    (item.claim_status === null || item.claim_status === 'unclaimed')
+  );
+}
+
+function OwnerActions({ item }: { item: ItemDetail }) {
+  const itemId = item.id;
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const deleteItem = useDeleteItemMutation();
+  const giveawayAction = useGiveawayActionMutation(itemId);
+  const error = deleteItem.error ?? giveawayAction.error;
 
   const close = () => {
     setConfirming(false);
     deleteItem.reset();
+    giveawayAction.reset();
+  };
+
+  const markGivenAway = () => {
+    deleteItem.reset();
+    giveawayAction.mutate('mark-given-away', {
+      onSuccess: () => setConfirming(false),
+    });
   };
 
   const confirm = () => {
+    giveawayAction.reset();
     deleteItem.mutate(
       { id: itemId },
       {
@@ -268,12 +301,20 @@ function OwnerActions({ itemId }: { itemId: string }) {
         </Text>
       </Pressable>
       <ConfirmDialog
+        alternative={
+          isUnclaimedGiveaway(item)
+            ? {
+                label: 'Mark as given away',
+                onPress: markGivenAway,
+                pending: giveawayAction.isPending,
+                pendingLabel: 'Marking...',
+              }
+            : undefined
+        }
         confirmLabel="Delete"
         destructive
-        error={
-          deleteItem.isError ? describeError(deleteItem.error).message : null
-        }
-        message="This can't be undone."
+        error={error ? describeError(error).message : null}
+        message={describeDelete(item)}
         onCancel={close}
         onConfirm={confirm}
         pending={deleteItem.isPending}
@@ -469,7 +510,7 @@ function ItemDetailBody({
             <GiveawayOwnerActions item={item} />
           ) : null}
 
-          {viewer.is_owner ? <OwnerActions itemId={item.id} /> : null}
+          {viewer.is_owner ? <OwnerActions item={item} /> : null}
         </View>
       ) : null}
     </KeyboardAwareScrollView>

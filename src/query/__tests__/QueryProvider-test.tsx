@@ -1,9 +1,12 @@
 import {
   focusManager,
+  MutationObserver,
+  onlineManager,
   QueryClient,
+  QueryObserver,
   useQueryClient,
 } from '@tanstack/react-query';
-import { act, render } from '@testing-library/react-native';
+import { act, render, waitFor } from '@testing-library/react-native';
 import { AppState, type AppStateStatus } from 'react-native';
 
 import { ApiError, RequestTimeoutError } from '../../lib/api';
@@ -104,6 +107,61 @@ describe('shouldRetryQuery', () => {
 });
 
 describe('createQueryClient', () => {
+  describe('offline', () => {
+    beforeEach(() => onlineManager.setOnline(false));
+    afterEach(() => {
+      onlineManager.setOnline(true);
+    });
+
+    test('does not retry a read', () => {
+      expect(shouldRetryQuery(0, new Error('fetch failed'))).toBe(false);
+    });
+
+    test('a write fails at once and is not sent on reconnecting', async () => {
+      const client = createQueryClient();
+      const mutationFn = jest.fn().mockRejectedValue(new Error('fetch failed'));
+      client.mount();
+
+      await expect(
+        new MutationObserver(client, { mutationFn, gcTime: 0 }).mutate(
+          undefined,
+        ),
+      ).rejects.toThrow('fetch failed');
+      onlineManager.setOnline(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+
+      expect(mutationFn).toHaveBeenCalledTimes(1);
+      client.unmount();
+      client.clear();
+    });
+
+    test('a first load fails visibly, then loads on reconnecting', async () => {
+      const client = createQueryClient();
+      const queryFn = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('fetch failed'))
+        .mockResolvedValue('loaded');
+      const observer = new QueryObserver(client, {
+        queryKey: ['first-load'],
+        queryFn,
+      });
+      const unsubscribe = observer.subscribe(() => {});
+      client.mount();
+
+      await waitFor(() =>
+        expect(observer.getCurrentResult().isError).toBe(true),
+      );
+      onlineManager.setOnline(true);
+      await waitFor(() =>
+        expect(observer.getCurrentResult().data).toBe('loaded'),
+      );
+
+      unsubscribe();
+      client.unmount();
+      client.clear();
+    });
+  });
+
   test('wires the shared retry predicate as the default', () => {
     const client = createQueryClient();
 
@@ -171,7 +229,8 @@ describe('<QueryProvider />', () => {
     expect(setFocusedSpy).toHaveBeenLastCalledWith(true);
 
     unmount();
-    expect(remove).toHaveBeenCalledTimes(1);
+    // The focus listener and the connection monitor's.
+    expect(remove).toHaveBeenCalledTimes(2);
   });
 
   test('does not clear the cache on the first sign-in', () => {

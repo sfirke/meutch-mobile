@@ -1,5 +1,7 @@
 import {
   focusManager,
+  onlineManager,
+  QueryCache,
   QueryClient,
   QueryClientProvider,
 } from '@tanstack/react-query';
@@ -9,6 +11,12 @@ import { AppState, Platform } from 'react-native';
 import { isApiError, RequestTimeoutError } from '../lib/api';
 import { SessionExpiredError, SessionRequiredError } from '../lib/session';
 import { useSession } from '../session/SessionProvider';
+import {
+  reportReadError,
+  reportReadSuccess,
+  resetReadStatus,
+  startConnectionMonitor,
+} from './connection';
 
 const MAX_RETRIES = 2;
 
@@ -22,6 +30,11 @@ export function shouldRetryQuery(
     error instanceof SessionExpiredError ||
     error instanceof SessionRequiredError
   ) {
+    return false;
+  }
+
+  // Show the offline message now; reconnecting refetches.
+  if (!onlineManager.isOnline()) {
     return false;
   }
 
@@ -39,8 +52,18 @@ export function shouldRetryQuery(
 
 export function createQueryClient(): QueryClient {
   return new QueryClient({
+    queryCache: new QueryCache({
+      onError: reportReadError,
+      onSuccess: reportReadSuccess,
+    }),
     defaultOptions: {
+      // 'always' tries every request and lets it fail. The default would hold a
+      // write made offline and send it once the member has moved on.
+      mutations: { networkMode: 'always' },
       queries: {
+        networkMode: 'always',
+        // 'always' turns this off unless it is set.
+        refetchOnReconnect: true,
         retry: shouldRetryQuery,
         // Feed-like data doesn't need to be second-fresh; a modest staleTime
         // avoids refetch storms that would burn the 60 reads/min budget.
@@ -59,6 +82,8 @@ export function QueryProvider({ children }: PropsWithChildren) {
   const [queryClient] = useState(() => createQueryClient());
   const { status, user } = useSession();
   const previousUserIdRef = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => startConnectionMonitor(), []);
 
   // TanStack Query only knows browser focus; on native, report the app
   // coming to the foreground instead. Web keeps its own visibility listener.
@@ -90,6 +115,7 @@ export function QueryProvider({ children }: PropsWithChildren) {
       (status === 'signed-out' || currentUserId !== previousUserId)
     ) {
       queryClient.clear();
+      resetReadStatus();
     }
 
     previousUserIdRef.current = currentUserId;

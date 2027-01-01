@@ -39,6 +39,13 @@ jest.mock('expo-location', () => ({
   })),
 }));
 
+// The native network module is unavailable under Jest.
+jest.mock('expo-network', () => ({
+  NetworkStateType: { NONE: 'NONE', UNKNOWN: 'UNKNOWN', WIFI: 'WIFI' },
+  addNetworkStateListener: jest.fn(() => ({ remove: jest.fn() })),
+  getNetworkStateAsync: jest.fn(async () => ({ type: 'WIFI' })),
+}));
+
 jest.mock('expo-image-manipulator', () => {
   const SaveFormat = { JPEG: 'jpeg', PNG: 'png', WEBP: 'webp' };
   const manipulateAsync = jest.fn(async (uri) => ({

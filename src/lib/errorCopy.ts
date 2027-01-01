@@ -111,6 +111,11 @@ function isNetworkFailure(error: unknown): boolean {
   );
 }
 
+/** True when the server could not be reached, rather than answering with an error. */
+export function isConnectionFailure(error: unknown): boolean {
+  return error instanceof RequestTimeoutError || isNetworkFailure(error);
+}
+
 function classify(error: unknown): { key: ErrorCopyKey; copy: ErrorCopy } {
   if (
     error instanceof SessionExpiredError ||
@@ -222,6 +227,11 @@ export function readFieldError(error: unknown, field: string): string | null {
 
   return typeof detail === 'string' ? detail : null;
 }
+
+/** Shown when `isUnconfirmedWriteError` is true of a sent message, since trying
+ * again could send it twice. */
+export const UNCONFIRMED_MESSAGE_COPY =
+  "We couldn't confirm your message was sent. Check the conversation before sending it again.";
 
 /** For photo-upload screens: `describeError(error, UPLOAD_ERROR_OVERRIDES)`. */
 export const UPLOAD_ERROR_OVERRIDES: ErrorCopyOverrides = {

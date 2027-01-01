@@ -6,16 +6,19 @@ import {
   type MessageSummary,
 } from '../lib/messages';
 import { itemKeys, messageKeys } from '../lib/queryKeys';
+import { usePush } from '../push/PushProvider';
 import { useSession } from '../session/SessionProvider';
 
 export function useStartConversationMutation(subject: ConversationSubject) {
   const { authenticatedApiFetch } = useSession();
   const queryClient = useQueryClient();
+  const { suggest } = usePush();
 
   return useMutation<MessageSummary, Error, string>({
     mutationFn: (body) =>
       startConversation(authenticatedApiFetch, subject, body),
     onSuccess: () => {
+      suggest();
       // The new message lands in the inbox, possibly as a new conversation.
       void queryClient.invalidateQueries({ queryKey: messageKeys.all });
 

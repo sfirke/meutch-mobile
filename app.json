@@ -17,6 +17,7 @@
     },
     "android": {
       "package": "com.meutch.app",
+      "googleServicesFile": "./google-services.json",
       "adaptiveIcon": {
         "backgroundColor": "#f6ad55",
         "foregroundImage": "./assets/logo_m.png"

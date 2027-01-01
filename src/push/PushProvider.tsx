@@ -68,7 +68,8 @@ export function PushProvider({ children }: PropsWithChildren) {
   const [stored, setStored] = useState({ userId, state: INITIAL_STATE });
   const { isOn, isPending, isSuggesting, problem } =
     stored.userId === userId ? stored.state : INITIAL_STATE;
-  const registeredUserId = useRef<string | null>(null);
+  // What the backend was last told about this phone, and for which member.
+  const synced = useRef<{ userId: string; isRegistered: boolean } | null>(null);
 
   const currentUserId = useRef(userId);
   useEffect(() => {
@@ -88,17 +89,26 @@ export function PushProvider({ children }: PropsWithChildren) {
   };
 
   // The phone's settings can change while the app is in the background, so this
-  // runs on every return to the app. It registers once per sign-in.
+  // runs on every return to the app. It only calls the backend after a change.
   const sync = useEffectEvent(async (memberId: string) => {
-    const isEnabled =
-      (await loadPushChoice(memberId)) === 'on' &&
-      (await readPushPermission()) === 'granted';
+    const isChosen = (await loadPushChoice(memberId)) === 'on';
+    const isEnabled = isChosen && (await readPushPermission()) === 'granted';
     update({ isOn: isEnabled });
 
-    if (isEnabled && registeredUserId.current !== memberId) {
-      await registerPushDevice(authenticatedApiFetch);
-      registeredUserId.current = memberId;
+    if (
+      !isChosen ||
+      (synced.current?.userId === memberId &&
+        synced.current.isRegistered === isEnabled)
+    ) {
+      return;
     }
+
+    // A phone that blocks notifications must not stay registered: the backend
+    // would count the push as sent and could skip the email.
+    await (isEnabled ? registerPushDevice : unregisterPushDevice)(
+      authenticatedApiFetch,
+    );
+    synced.current = { userId: memberId, isRegistered: isEnabled };
   });
 
   useEffect(() => {
@@ -122,7 +132,7 @@ export function PushProvider({ children }: PropsWithChildren) {
       hadSession.current = true;
     } else if (status === 'signed-out' && hadSession.current) {
       hadSession.current = false;
-      registeredUserId.current = null;
+      synced.current = null;
       if (isPushSupported) void clearPushFromPhone();
     }
   }, [status]);
@@ -142,7 +152,7 @@ export function PushProvider({ children }: PropsWithChildren) {
       }
 
       await registerPushDevice(authenticatedApiFetch);
-      registeredUserId.current = userId;
+      synced.current = { userId, isRegistered: true };
       savePushChoice(userId, 'on');
       update({ isOn: true, isSuggesting: false });
     } catch {
@@ -158,7 +168,7 @@ export function PushProvider({ children }: PropsWithChildren) {
 
     try {
       await unregisterPushDevice(authenticatedApiFetch);
-      registeredUserId.current = null;
+      synced.current = { userId, isRegistered: false };
       savePushChoice(userId, 'off');
       update({ isOn: false });
     } catch {

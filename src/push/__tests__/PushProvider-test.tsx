@@ -1,7 +1,7 @@
 import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import * as Notifications from 'expo-notifications';
 import { useState } from 'react';
-import { Linking, Pressable, Text } from 'react-native';
+import { AppState, Linking, Pressable, Text } from 'react-native';
 
 import { PushSettings } from '../../components/PushSettings';
 import { loadPushChoice, savePushChoice } from '../../lib/push';
@@ -150,6 +150,41 @@ describe('push notifications', () => {
     await waitFor(() => expect(toggle().props.value).toBe(false));
     expect(fetchImpl.mock.calls[1][1]?.method).toBe('DELETE');
     expect(await loadPushChoice(USER_ID)).toBe('off');
+  });
+
+  test('stops pushes when the phone blocks them, and resumes when allowed', async () => {
+    const onAppState = jest.spyOn(AppState, 'addEventListener');
+    savePushChoice(USER_ID, 'on');
+    setPermission(blocked);
+    let isFirstTry = true;
+    const { fetchImpl } = renderPush({
+      'DELETE /me/push-device': () => {
+        if (!isFirstTry) return { registered: false };
+        isFirstTry = false;
+        return jsonResponse(
+          { error: { code: 'SERVER_ERROR', message: 'Nope' } },
+          500,
+        );
+      },
+    });
+    const returnToApp = async () => {
+      for (const [, listener] of onAppState.mock.calls) listener('active');
+      await act(async () => undefined);
+    };
+    const methods = () => fetchImpl.mock.calls.map(([, init]) => init?.method);
+    await waitFor(() => expect(methods()).toEqual(['DELETE']));
+
+    // The first try failed, so it tries again, and then only once.
+    await returnToApp();
+    await waitFor(() => expect(methods()).toEqual(['DELETE', 'DELETE']));
+    await returnToApp();
+    expect(methods()).toEqual(['DELETE', 'DELETE']);
+    expect(toggle().props.value).toBe(false);
+
+    setPermission(granted);
+    await returnToApp();
+    await waitFor(() => expect(methods()).toEqual(['DELETE', 'DELETE', 'PUT']));
+    expect(toggle().props.value).toBe(true);
   });
 
   test('stays on and says so when turning off fails', async () => {

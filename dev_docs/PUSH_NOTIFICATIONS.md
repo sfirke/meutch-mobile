@@ -14,7 +14,7 @@ The backend side is in `app/services/push_service.py` in [sfirke/meutch](https:/
 ## Decisions
 
 - **What sends one:** messages, loan requests, decisions and due date reminders, circle join requests and decisions. New giveaways and requests stay in the digest.
-- **Email:** still sent. "Skip emails about the same things" in Settings turns those emails off, except when a push can't be sent.
+- **Email:** still sent. "Skip emails about the same things" in Settings turns those emails off, except when a push can't be sent. If someone blocks notifications in the phone's settings, the app unregisters the phone the next time it's opened, and emails resume.
 - **Text:** the sender and the item, never what someone wrote. It shows on lock screens and passes through Expo and Apple or Google.
 - **Asking:** once, after the first message or loan request, with our own dialog before the phone's. iOS only shows its prompt once.
 

@@ -26,10 +26,12 @@ import { MemberPressable } from '../components/MemberPressable';
 import { MessageBubble } from '../components/MessageBubble';
 import { QueryStateView } from '../components/QueryStateView';
 import { ThreadContextCard } from '../components/ThreadContextCard';
+import { isUnconfirmedWriteError } from '../lib/api';
 import {
   describeError,
   readFieldError,
   type ErrorCopyOverrides,
+  UNCONFIRMED_MESSAGE_COPY,
 } from '../lib/errorCopy';
 import type { MessageSummary, MessageThread } from '../lib/messages';
 import { DELETED_USER_NAME, isUuid } from '../lib/parse';
@@ -87,7 +89,10 @@ function Composer({
 }: ComposerProps) {
   const canSend = draft.trim().length > 0 && !isSending;
   const failure = error ? describeError(error) : null;
-  const failureMessage = readFieldError(error, 'body') ?? failure?.message;
+  const failureMessage =
+    error && isUnconfirmedWriteError(error)
+      ? UNCONFIRMED_MESSAGE_COPY
+      : (readFieldError(error, 'body') ?? failure?.message);
 
   return (
     <View

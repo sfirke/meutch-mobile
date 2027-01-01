@@ -1,6 +1,6 @@
 # Handling Bad Connections
 
-Status: proposed
+Status: approved
 
 ## Goal
 

@@ -34,6 +34,9 @@ type CurrentUserResponse = {
   user: AuthenticatedUser;
 };
 
+/** Signing out waits this long in total for the server to revoke the tokens. */
+export const LOGOUT_TIMEOUT_MS = 5_000;
+
 type SessionListener = (user: AuthenticatedUser | null) => void;
 
 const ACCESS_EXPIRED_CODE = 'TOKEN_EXPIRED';
@@ -145,10 +148,6 @@ function isSessionInvalidCode(code: string): boolean {
   );
 }
 
-function isAccessExpired(error: unknown): error is ApiError {
-  return isApiError(error) && error.code === ACCESS_EXPIRED_CODE;
-}
-
 function isTerminalRefreshError(error: unknown): error is ApiError {
   return (
     isApiError(error) &&
@@ -167,16 +166,6 @@ async function requestTokenBundle(
   return parseTokenBundle(payload);
 }
 
-async function requestCurrentUser(
-  request: ApiFetch,
-  accessToken: string,
-): Promise<AuthenticatedUser> {
-  const response = await request('/auth/me', withBearerToken(accessToken));
-  const payload = await readJsonOrThrow<CurrentUserResponse>(response);
-
-  return parseAuthenticatedUser(payload.user);
-}
-
 export function createSessionClient(options?: {
   apiFetchImpl?: ApiFetch;
   storage?: SessionStorage;
@@ -185,6 +174,10 @@ export function createSessionClient(options?: {
   const storage = options?.storage ?? secureSessionStorage;
   const listeners = new Set<SessionListener>();
   let currentSession: TokenBundle | null = null;
+  // Changes on every sign-in and sign-out but not on a token refresh, so a slow
+  // response can tell whether the sign-in it belongs to is still current.
+  let signInId = 0;
+  let storageQueue: Promise<void> = Promise.resolve();
 
   function notify() {
     const currentUser = currentSession?.user ?? null;
@@ -194,15 +187,32 @@ export function createSessionClient(options?: {
     }
   }
 
-  async function setSession(session: TokenBundle | null) {
+  // In order, so a slow save cannot put back tokens that were since replaced.
+  function persist(session: TokenBundle | null): Promise<void> {
+    const write = storageQueue.then(() =>
+      session ? storage.save(session) : storage.clear(),
+    );
+
+    storageQueue = write.catch(() => {});
+
+    return write;
+  }
+
+  async function updateSession(session: TokenBundle) {
     currentSession = session;
+    await persist(session);
+    notify();
+  }
 
-    if (session) {
-      await storage.save(session);
-    } else {
-      await storage.clear();
-    }
+  async function startSession(session: TokenBundle) {
+    signInId += 1;
+    await updateSession(session);
+  }
 
+  async function endSession() {
+    signInId += 1;
+    currentSession = null;
+    await persist(null);
     notify();
   }
 
@@ -222,6 +232,7 @@ export function createSessionClient(options?: {
 
   async function performRefresh(): Promise<TokenBundle> {
     const sessionToRefresh = currentSession;
+    const refreshSignInId = signInId;
 
     if (!sessionToRefresh) {
       throw new SessionRequiredError();
@@ -236,20 +247,21 @@ export function createSessionClient(options?: {
         }),
       );
 
-      if (currentSession !== sessionToRefresh) {
+      if (signInId !== refreshSignInId) {
         // The session was cleared or replaced (logout/login) mid-refresh.
         throw new SessionRequiredError();
       }
 
-      await setSession(refreshedSession);
+      await updateSession(refreshedSession);
 
       return refreshedSession;
     } catch (error) {
       if (isTerminalRefreshError(error)) {
-        if (currentSession === sessionToRefresh) {
-          await setSession(null);
+        if (signInId !== refreshSignInId) {
+          throw new SessionRequiredError();
         }
 
+        await endSession();
         throw new SessionExpiredError();
       }
 
@@ -257,20 +269,20 @@ export function createSessionClient(options?: {
     }
   }
 
-  async function logoutWithToken(token: string): Promise<boolean> {
+  async function logoutWithToken(
+    token: string,
+    timeoutMs: number,
+  ): Promise<boolean> {
     try {
       const response = await request(
         '/auth/logout',
         withBearerToken(token, {
           method: 'POST',
+          timeoutMs,
         }),
       );
 
-      if (response.ok) {
-        return true;
-      }
-
-      return false;
+      return response.ok;
     } catch {
       return false;
     }
@@ -281,12 +293,23 @@ export function createSessionClient(options?: {
       throw new SessionRequiredError();
     }
 
+    const requestSignInId = signInId;
+    const sentToken = currentSession.access_token;
+
+    // A rejected token ends only the sign-in it belongs to.
+    const expireSession = async (): Promise<never> => {
+      if (signInId !== requestSignInId) {
+        throw new SessionRequiredError();
+      }
+
+      await endSession();
+      throw new SessionExpiredError();
+    };
+
     const sendAuthenticatedRequest = (accessToken: string) =>
       request(path, withBearerToken(accessToken, init));
 
-    const response = await sendAuthenticatedRequest(
-      currentSession.access_token,
-    );
+    const response = await sendAuthenticatedRequest(sentToken);
 
     if (response.status !== 401) {
       return response;
@@ -295,9 +318,17 @@ export function createSessionClient(options?: {
     const error = await readApiError(response);
 
     if (error.code === ACCESS_EXPIRED_CODE) {
-      const refreshedSession = await refreshCurrentSession();
+      if (signInId !== requestSignInId) {
+        throw new SessionRequiredError();
+      }
+
+      // Another request may have refreshed while this one was in flight.
+      const session =
+        currentSession.access_token === sentToken
+          ? await refreshCurrentSession()
+          : currentSession;
       const retryResponse = await sendAuthenticatedRequest(
-        refreshedSession.access_token,
+        session.access_token,
       );
 
       if (retryResponse.status !== 401) {
@@ -310,16 +341,14 @@ export function createSessionClient(options?: {
         retryError.code === ACCESS_EXPIRED_CODE ||
         isSessionInvalidCode(retryError.code)
       ) {
-        await setSession(null);
-        throw new SessionExpiredError();
+        return expireSession();
       }
 
       return retryResponse;
     }
 
     if (isSessionInvalidCode(error.code)) {
-      await setSession(null);
-      throw new SessionExpiredError();
+      return expireSession();
     }
 
     return response;
@@ -353,81 +382,44 @@ export function createSessionClient(options?: {
         ),
       );
 
-      await setSession(session);
+      await startSession(session);
 
       return session.user;
     },
 
+    // Reads storage only, so opening the app never waits for the network.
+    // Follow with refreshUser() to check the session with the server.
     async restoreSession() {
-      const storedSession = await storage.load();
+      currentSession = await storage.load();
+      signInId += 1;
+      notify();
 
-      if (!storedSession) {
-        currentSession = null;
-        notify();
-        return null;
-      }
-
-      currentSession = storedSession;
-
-      try {
-        const user = await requestCurrentUser(
-          request,
-          storedSession.access_token,
-        );
-        await setSession({ ...storedSession, user });
-        return user;
-      } catch (error) {
-        if (isAccessExpired(error)) {
-          try {
-            const refreshedSession = await refreshCurrentSession();
-            const user = await requestCurrentUser(
-              request,
-              refreshedSession.access_token,
-            );
-
-            await setSession({ ...refreshedSession, user });
-
-            return user;
-          } catch (refreshError) {
-            if (refreshError instanceof SessionExpiredError) {
-              return null;
-            }
-
-            notify();
-            return currentSession?.user ?? storedSession.user;
-          }
-        }
-
-        if (isApiError(error) && isSessionInvalidCode(error.code)) {
-          await setSession(null);
-          return null;
-        }
-
-        notify();
-        return currentSession?.user ?? storedSession.user;
-      }
+      return currentSession?.user ?? null;
     },
 
     async logout() {
       const session = currentSession;
 
       if (session) {
+        const deadline = Date.now() + LOGOUT_TIMEOUT_MS;
         const loggedOutWithAccessToken = await logoutWithToken(
           session.access_token,
+          LOGOUT_TIMEOUT_MS,
         );
+        const remainingMs = deadline - Date.now();
 
-        if (!loggedOutWithAccessToken) {
-          await logoutWithToken(session.refresh_token);
+        if (!loggedOutWithAccessToken && remainingMs > 0) {
+          await logoutWithToken(session.refresh_token, remainingMs);
         }
       }
 
-      await setSession(null);
+      await endSession();
     },
 
     // Drops the session locally without calling the API, e.g. after the
     // account was deleted and its tokens are already invalid.
     async discardSession() {
-      await setSession(null);
+      await endSession();
     },
 
     async refreshUser() {
@@ -435,16 +427,17 @@ export function createSessionClient(options?: {
         throw new SessionRequiredError();
       }
 
+      const userSignInId = signInId;
       const response = await authenticatedApiFetch('/auth/me');
       const payload = await readJsonOrThrow<CurrentUserResponse>(response);
       const user = parseAuthenticatedUser(payload.user);
 
-      // A logout may have cleared the session while the request was in flight.
-      if (!currentSession) {
+      // The member may have signed out, or someone else in, meanwhile.
+      if (!currentSession || signInId !== userSignInId) {
         throw new SessionRequiredError();
       }
 
-      await setSession({
+      await updateSession({
         ...currentSession,
         user,
       });

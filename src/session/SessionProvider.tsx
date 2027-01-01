@@ -69,7 +69,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
       setUser(nextUser);
 
       if (nextUser) {
-        setStatus('signed-in');
+        // The launch check can land while the member is signing out.
+        setStatus((currentStatus) =>
+          currentStatus === 'signing-out' ? currentStatus : 'signed-in',
+        );
         return;
       }
 
@@ -84,6 +87,18 @@ export function SessionProvider({ children }: PropsWithChildren) {
   useEffect(() => {
     let isActive = true;
 
+    // Runs behind the open app. Only the server rejecting the session signs the
+    // member out; on a bad connection they carry on with the stored session.
+    async function checkSession() {
+      try {
+        await sessionClient.refreshUser();
+      } catch (error) {
+        if (isActive && error instanceof SessionExpiredError) {
+          recordError(error);
+        }
+      }
+    }
+
     void sessionClient
       .restoreSession()
       .then((restoredUser) => {
@@ -93,6 +108,10 @@ export function SessionProvider({ children }: PropsWithChildren) {
 
         setUser(restoredUser);
         setStatus(restoredUser ? 'signed-in' : 'signed-out');
+
+        if (restoredUser) {
+          void checkSession();
+        }
       })
       .catch((error) => {
         if (!isActive) {

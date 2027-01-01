@@ -14,9 +14,9 @@ export function PushSettings() {
   return (
     <View>
       <SwitchRow
-        description="Messages, loans and circle requests. Applies to this phone right away."
+        description="Messages, loans and circle requests. Takes effect right away."
         disabled={isPending}
-        label="Notifications"
+        label="Notifications on this phone"
         onValueChange={(value) => void (value ? turnOn() : turnOff())}
         value={isOn}
       />

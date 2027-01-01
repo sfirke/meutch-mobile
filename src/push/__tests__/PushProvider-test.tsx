@@ -72,7 +72,7 @@ function renderPush(routes: Record<string, MockRoute> = {}) {
   return { ...renderWithProviders(<Harness />), fetchImpl };
 }
 
-const toggle = () => screen.getByLabelText('Notifications');
+const toggle = () => screen.getByLabelText('Notifications on this phone');
 
 beforeEach(() => {
   jest.clearAllMocks();

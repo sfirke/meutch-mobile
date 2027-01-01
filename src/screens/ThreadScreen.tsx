@@ -1,5 +1,5 @@
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -251,7 +251,6 @@ export function ThreadScreen() {
   const markRead = useMarkThreadReadMutation(anchorId);
   const threadKey = useMemo(() => messageKeys.thread(anchorId), [anchorId]);
   const [draft, setDraft] = useState('');
-  const hasMarkedRead = useRef(false);
   const now = useMemo(() => new Date(), []);
 
   useRefreshOnFocus(threadKey);
@@ -260,16 +259,13 @@ export function ThreadScreen() {
   const markThreadRead = markRead.mutate;
   const isUnread = data?.has_unread_messages ?? false;
 
-  // Once per mount, and only when something is unread. `has_unread_messages`
-  // excludes messages tied to a pending loan request, so the inbox row can
+  // Also runs when a new message arrives while the thread is open.
+  // `has_unread_messages` excludes messages tied to a pending loan request, so the inbox row can
   // stay unread after this fires; that matches the web app.
   useEffect(() => {
-    if (hasMarkedRead.current || !isUnread) {
-      return;
+    if (isUnread) {
+      markThreadRead();
     }
-
-    hasMarkedRead.current = true;
-    markThreadRead();
   }, [isUnread, markThreadRead]);
 
   const handlePressItem = useCallback(

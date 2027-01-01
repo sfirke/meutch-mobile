@@ -238,6 +238,7 @@ describe('settings screen', () => {
       digest_include_loans: true,
       digest_giveaways_include_public: false,
       digest_requests_include_public: true,
+      push_replaces_email: false,
     });
     expect(saveButton()).toBeDisabled();
   });

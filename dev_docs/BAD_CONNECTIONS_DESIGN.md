@@ -67,6 +67,8 @@ buttons; screens keep their own retry and pull-to-refresh.
 - When the phone reconnects, refetch stale queries on screen, including any that
   failed with nothing to show. Keep the 30-second stale time to stay within the
   API rate limit.
+- Reading a reply's body has its own 20-second limit. Without one, a connection
+  lost partway through a reply would leave the screen loading forever.
 - Recheck the network state when the app returns to the foreground.
 - While the phone reports no network, skip automatic read retries so the offline
   message appears without a delay.

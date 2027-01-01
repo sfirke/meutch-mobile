@@ -6,6 +6,7 @@ import { ApiError } from '../../lib/api';
 import {
   sessionClient,
   SessionExpiredError,
+  SessionRequiredError,
   type AuthenticatedUser,
 } from '../../lib/session';
 import { SessionProvider, useSession } from '../SessionProvider';
@@ -241,5 +242,24 @@ describe('SessionProvider', () => {
       await signOut;
     });
     expect(readState().status).toBe('signed-out');
+  });
+
+  test('a late profile refresh leaves a newer sign-in alone', async () => {
+    await renderProvider(member);
+    mockedClient.refreshUser.mockRejectedValueOnce(new SessionRequiredError());
+    mockedClient.getCurrentUser.mockReturnValueOnce({
+      ...member,
+      id: 'user-2',
+    });
+
+    await act(async () => {
+      await latest.session!.refreshUser();
+    });
+
+    expect(readState()).toMatchObject({
+      errorMessage: null,
+      status: 'signed-in',
+      user: 'user-2',
+    });
   });
 });

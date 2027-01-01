@@ -28,14 +28,14 @@ taken verbatim from the spec. Each task is test-first and ends in a commit.
 
 Files: `src/lib/session.ts`, `src/session/SessionProvider.tsx`, and their tests.
 
-- [ ] `restoreSession()` reads storage only and returns the stored user or null.
-- [ ] `refreshUser()` is the launch check. It merges the user into the current
+- [x] `restoreSession()` reads storage only and returns the stored user or null.
+- [x] `refreshUser()` is the launch check. It merges the user into the current
       session and throws `SessionRequiredError` if the sign-in changed meanwhile.
-- [ ] A request rejected for an expired token that is no longer current retries
+- [x] A request rejected for an expired token that is no longer current retries
       with the current one. An old sign-in's 401 cannot clear a newer sign-in.
-- [ ] Storage writes are queued in order.
-- [ ] `logout()` shares one 5-second limit (`LOGOUT_TIMEOUT_MS`) across attempts.
-- [ ] `SessionProvider` runs the check after restoring and reports only
+- [x] Storage writes are queued in order.
+- [x] `logout()` shares one 5-second limit (`LOGOUT_TIMEOUT_MS`) across attempts.
+- [x] `SessionProvider` runs the check after restoring and reports only
       `SessionExpiredError`. A check landing mid-sign-out keeps `signing-out`.
 
 ## Task 2: Connection state and recovery
@@ -43,13 +43,13 @@ Files: `src/lib/session.ts`, `src/session/SessionProvider.tsx`, and their tests.
 Files: `src/query/connection.ts` (new), `src/query/QueryProvider.tsx`,
 `jest.setup.js`, `package.json`, and tests.
 
-- [ ] `startConnectionMonitor(): () => void` feeds `onlineManager` on native,
+- [x] `startConnectionMonitor(): () => void` feeds `onlineManager` on native,
       rechecks on foreground, and ignores an initial read older than an event.
-- [ ] `useConnectionStatus(): 'online' | 'offline' | 'unreachable'`.
-- [ ] `reportReadSuccess()`, `reportReadError(error)`, and `resetReadStatus()`,
+- [x] `useConnectionStatus(): 'online' | 'offline' | 'unreachable'`.
+- [x] `reportReadSuccess()`, `reportReadError(error)`, and `resetReadStatus()`,
       called from the query cache and on sign-out. An HTTP error counts as
       reachable; failures while offline are ignored.
-- [ ] Queries and mutations use `networkMode: 'always'`; queries set
+- [x] Queries and mutations use `networkMode: 'always'`; queries set
       `refetchOnReconnect: true`; no automatic retries while offline.
 
 ## Task 3: Banner
@@ -57,8 +57,8 @@ Files: `src/query/connection.ts` (new), `src/query/QueryProvider.tsx`,
 Files: `src/components/ConnectionBanner.tsx` (new), `app/_layout.tsx`, the seven
 stack layouts, the tabs layout, and tests.
 
-- [ ] `ConnectionBanner`, `ConnectionAnnouncer`, and `connectionScreenLayout`.
-- [ ] The announcer sits once in the root navigator and speaks only when signed
+- [x] `ConnectionBanner`, `ConnectionAnnouncer`, and `connectionScreenLayout`.
+- [x] The announcer sits once in the root navigator and speaks only when signed
       in, so stacked screens do not repeat it.
 
 ## Task 4: Unconfirmed messages
@@ -66,11 +66,11 @@ stack layouts, the tabs layout, and tests.
 Files: `src/lib/errorCopy.ts`, `ThreadScreen.tsx`, `MessageComposer.tsx`,
 `useReplyMutation.ts`, `useStartConversationMutation.ts`, and tests.
 
-- [ ] `UNCONFIRMED_MESSAGE_COPY` replaces "try again" when
+- [x] `UNCONFIRMED_MESSAGE_COPY` replaces "try again" when
       `isUnconfirmedWriteError(error)`; the typed text stays.
-- [ ] Those failures also mark messages stale, so the conversation can be checked.
+- [x] Those failures also mark messages stale, so the conversation can be checked.
 
 ## Task 5: Verify
 
-- [ ] `npm run verify`, screenshots of the banner, and an independent review.
+- [x] `npm run verify`, screenshots of the banner, and an independent review.
 - [ ] Device checks from the spec, on new development builds.

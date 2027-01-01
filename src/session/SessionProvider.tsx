@@ -169,16 +169,28 @@ export function SessionProvider({ children }: PropsWithChildren) {
         const refreshedUser = await sessionClient.refreshUser();
 
         setUser(refreshedUser);
-        setStatus('signed-in');
+        setStatus((currentStatus) =>
+          currentStatus === 'signing-out' ? currentStatus : 'signed-in',
+        );
 
         return refreshedUser;
       } catch (error) {
+        // The sign-in this was for has ended; another may have replaced it.
+        if (error instanceof SessionRequiredError) {
+          const currentUser = sessionClient.getCurrentUser();
+
+          setUser(currentUser);
+
+          if (!currentUser) {
+            setStatus('signed-out');
+          }
+
+          return null;
+        }
+
         recordError(error);
 
-        if (
-          error instanceof SessionExpiredError ||
-          error instanceof SessionRequiredError
-        ) {
+        if (error instanceof SessionExpiredError) {
           setUser(null);
           setStatus('signed-out');
         }

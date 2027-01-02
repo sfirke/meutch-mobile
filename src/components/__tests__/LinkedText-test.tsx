@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { Linking } from 'react-native';
 
+import { buildWebUrl } from '../../config/env';
 import { colors } from '../../theme';
 import { LinkedText } from '../LinkedText';
 
@@ -45,6 +47,18 @@ describe('<LinkedText />', () => {
     fireEvent.press(screen.getByRole('link'));
 
     expect(openURL).toHaveBeenCalledWith('https://example.com/a');
+  });
+
+  test('a link to a Meutch item opens in the app', () => {
+    const push = jest.spyOn(router, 'push').mockImplementation(() => {});
+    const id = 'b2222222-2222-4222-8222-222222222222';
+
+    render(<LinkedText text={`See ${buildWebUrl(`/item/${id}`)}`} />);
+    fireEvent.press(screen.getByRole('link'));
+
+    expect(push).toHaveBeenCalledWith(`/item/${id}`);
+    expect(openURL).not.toHaveBeenCalled();
+    push.mockRestore();
   });
 
   test('a www link opens with https', () => {

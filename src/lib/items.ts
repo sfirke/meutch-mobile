@@ -167,6 +167,8 @@ export type FetchMyItemsOptions = {
 };
 
 export type FetchItemDetailOptions = {
+  /** From a share link; opens the item to someone outside its circles. */
+  shareToken?: string;
   signal?: AbortSignal;
 };
 
@@ -466,11 +468,51 @@ export async function fetchItemDetail(
   id: string,
   options?: FetchItemDetailOptions,
 ): Promise<ItemDetailResponse> {
-  const response = await fetchImpl(`/items/${encodeURIComponent(id)}`, {
-    signal: options?.signal,
-  });
+  const params: QueryParam[] = options?.shareToken
+    ? [['share_token', options.shareToken]]
+    : [];
+  const response = await fetchImpl(
+    `/items/${encodeURIComponent(id)}${buildQueryString(params)}`,
+    { signal: options?.signal },
+  );
 
   return parseItemDetailResponse(await readJsonOrThrow<unknown>(response));
+}
+
+/** The item a share link points to; a 404 means the link has expired. */
+export async function fetchSharedItem(
+  fetchImpl: ApiFetch,
+  shareToken: string,
+  options?: { signal?: AbortSignal },
+): Promise<ItemDetailResponse> {
+  const response = await fetchImpl(
+    `/items/shared${buildQueryString([['share_token', shareToken]])}`,
+    { signal: options?.signal },
+  );
+
+  return parseItemDetailResponse(await readJsonOrThrow<unknown>(response));
+}
+
+/** Owner only. Makes a public link to a loan item, valid for 30 days. */
+export async function createItemShareLink(
+  fetchImpl: ApiFetch,
+  id: string,
+): Promise<string> {
+  const response = await fetchImpl(
+    `/items/${encodeURIComponent(id)}/share-link`,
+    { method: 'POST', headers: { Accept: 'application/json' } },
+  );
+  const payload = await readJsonOrThrow<unknown>(response);
+
+  if (
+    !isObject(payload) ||
+    !isObject(payload.share_link) ||
+    !isString(payload.share_link.url)
+  ) {
+    throw new Error('Received an invalid share link response.');
+  }
+
+  return payload.share_link.url;
 }
 
 export type ItemWriteInput = {

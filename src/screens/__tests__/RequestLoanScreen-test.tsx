@@ -5,6 +5,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react-native';
+import { useLocalSearchParams } from 'expo-router';
 
 import {
   addCalendarDays,
@@ -241,6 +242,25 @@ describe('request loan screen', () => {
       { start_date: start, end_date: end, message: MESSAGE },
     ]);
     expect(leave().preventDefault).not.toHaveBeenCalled();
+  });
+
+  test('sends the token from a share link with the request', async () => {
+    jest.mocked(useLocalSearchParams).mockReturnValue({
+      id: '22222222-2222-4222-8222-222222222222',
+      share_token: 'a.b',
+    });
+    const apiFetch = renderScreen({
+      [`POST ${REQUEST_PATH}`]: buildMutationPayload(),
+    });
+
+    fillForm();
+    fireEvent.press(submitButton());
+
+    await waitFor(() => expect(mockReplace).toHaveBeenCalled());
+    const post = apiFetch.mock.calls.find(
+      ([, init]) => init?.method === 'POST',
+    );
+    expect(getRequestBody(post?.[1])).toMatchObject({ share_token: 'a.b' });
   });
 
   test('shows a 422 message error under the field', async () => {

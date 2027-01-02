@@ -13,6 +13,7 @@ import { Avatar } from '../components/Avatar';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { ErrorState } from '../components/ErrorState';
 import { GiveawayOwnerActions } from '../components/GiveawayOwnerActions';
+import { HeaderShareButton } from '../components/HeaderShareButton';
 import { Icon, type IconName } from '../components/Icon';
 import { ImageCarousel } from '../components/ImageCarousel';
 import {
@@ -24,12 +25,15 @@ import { LinkedText } from '../components/LinkedText';
 import { MemberPressable } from '../components/MemberPressable';
 import { MessageComposer } from '../components/MessageComposer';
 import { QueryStateView } from '../components/QueryStateView';
+import { ShareLinkSection } from '../components/ShareLinkSection';
 import { useScrollBottomPadding } from '../hooks/useScrollBottomPadding';
 import { formatCalendarDate } from '../lib/dates';
 import { describeError, type ErrorCopyOverrides } from '../lib/errorCopy';
 import type { ItemDetail, ItemViewerState } from '../lib/items';
 import { DELETED_USER_NAME } from '../lib/parse';
 import { itemKeys } from '../lib/queryKeys';
+import { getGiveawayShare } from '../lib/share';
+import { buildItemHref } from '../lib/webLinks';
 import { useDeleteItemMutation } from '../query/useDeleteItemMutation';
 import { isItemId, useItemDetailQuery } from '../query/useItemDetailQuery';
 import { useRefreshOnFocus } from '../query/useRefreshOnFocus';
@@ -161,6 +165,7 @@ function describeAffordance(
   item: ItemDetail,
   viewer: ItemViewerState,
   isRecipient: boolean,
+  shareToken: string | undefined,
 ): Affordance {
   if (viewer.is_owner) {
     return { actionLabel: null, notes: [] };
@@ -174,7 +179,8 @@ function describeAffordance(
     };
   }
 
-  if (!item.is_giveaway && !viewer.shares_circle_with_owner) {
+  // A share link stands in for a shared circle; the server checks it.
+  if (!item.is_giveaway && !viewer.shares_circle_with_owner && !shareToken) {
     return {
       actionLabel: null,
       notes: [
@@ -290,6 +296,7 @@ type ItemDetailBodyProps = {
   item: ItemDetail;
   viewer: ItemViewerState;
   isRecipient: boolean;
+  shareToken: string | undefined;
   isRefreshing: boolean;
   onRefresh: () => void;
   onOpenThread: (messageId: string) => void;
@@ -299,16 +306,20 @@ function ItemDetailBody({
   item,
   viewer,
   isRecipient,
+  shareToken,
   isRefreshing,
   onRefresh,
   onOpenThread,
 }: ItemDetailBodyProps) {
   const router = useRouter();
   const banner = buildStatusBanner(item, viewer, isRecipient);
-  const affordance = describeAffordance(item, viewer, isRecipient);
+  const affordance = describeAffordance(item, viewer, isRecipient, shareToken);
   const paddingBottom = useScrollBottomPadding();
   const description = item.description?.trim() || null;
-  const subject = useMemo(() => ({ itemId: item.id }), [item.id]);
+  const subject = useMemo(
+    () => ({ itemId: item.id, shareToken }),
+    [item.id, shareToken],
+  );
   // Availability and circles are left to the server, which 400s or 403s.
   const recipient = viewer.is_owner ? null : item.owner;
 
@@ -436,7 +447,9 @@ function ItemDetailBody({
           {affordance.actionLabel ? (
             <Pressable
               accessibilityRole="button"
-              onPress={() => router.push(`/item/${item.id}/request`)}
+              onPress={() =>
+                router.push(buildItemHref(item.id, shareToken, 'request'))
+              }
               style={({ pressed }) => [
                 styles.actionButton,
                 pressed && styles.pressed,
@@ -475,6 +488,10 @@ function ItemDetailBody({
             <GiveawayOwnerActions item={item} />
           ) : null}
 
+          {viewer.is_owner && !item.is_giveaway ? (
+            <ShareLinkSection item={item} />
+          ) : null}
+
           {viewer.is_owner ? <OwnerActions itemId={item.id} /> : null}
         </View>
       ) : null}
@@ -483,12 +500,15 @@ function ItemDetailBody({
 }
 
 export function ItemDetailScreen() {
-  const params = useLocalSearchParams<{ id: string }>();
+  const params = useLocalSearchParams<{ id: string; share_token?: string }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
+  const shareToken = Array.isArray(params.share_token)
+    ? params.share_token[0]
+    : params.share_token;
   const router = useRouter();
   const { user } = useSession();
   const { data, error, isPending, isFetching, isRefetching, refetch } =
-    useItemDetailQuery(rawId);
+    useItemDetailQuery(rawId, shareToken);
   const detailKey = useMemo(() => itemKeys.detail(rawId ?? ''), [rawId]);
 
   useRefreshOnFocus(detailKey);
@@ -517,9 +537,18 @@ export function ItemDetailScreen() {
     (data.item.viewer_interest_status === 'selected' ||
       (user !== null && data.item.claimed_by?.id === user.id));
 
+  const share = data ? getGiveawayShare(data.item) : null;
+
   return (
     <View style={styles.screen}>
-      <Stack.Screen options={{ title: data?.item.name ?? DEFAULT_TITLE }} />
+      <Stack.Screen
+        options={{
+          title: data?.item.name ?? DEFAULT_TITLE,
+          headerRight: share
+            ? () => <HeaderShareButton content={share} />
+            : undefined,
+        }}
+      />
 
       <QueryStateView
         error={error}
@@ -541,6 +570,7 @@ export function ItemDetailScreen() {
             onRefresh={() => {
               void refetch();
             }}
+            shareToken={shareToken}
             viewer={data.viewer}
           />
         ) : null}

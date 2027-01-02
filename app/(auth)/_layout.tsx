@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useState } from 'react';
 import { ActivityIndicator, StyleSheet, View } from 'react-native';
 
 import { hasCirclesQueryOptions } from '../../src/query/useHasCirclesQuery';
+import { takePendingLink } from '../../src/session/pendingLink';
 import { useSession } from '../../src/session/SessionProvider';
 import { colors } from '../../src/theme';
 
@@ -11,7 +12,7 @@ const FEED_HREF: Href = '/';
 const DISCOVER_HREF: Href = '/circles?view=discover';
 
 export default function AuthLayout() {
-  const { authenticatedApiFetch, status } = useSession();
+  const { authenticatedApiFetch, status, user } = useSession();
   const queryClient = useQueryClient();
   // The root navigator renders nothing while a stored session is restored, so
   // a restored member reaches this layout already signed in (a deep link to
@@ -31,6 +32,17 @@ export default function AuthLayout() {
     }),
   );
 
+  const findLanding = useEffectEvent(async (): Promise<Href> => {
+    // A link opened while signed out wins over the usual landing.
+    const pendingLink = takePendingLink(user?.id);
+
+    if (pendingLink) {
+      return pendingLink as Href;
+    }
+
+    return (await checkHasCircles()) ? FEED_HREF : DISCOVER_HREF;
+  });
+
   useEffect(() => {
     if (!isFreshSignIn) {
       return undefined;
@@ -38,10 +50,10 @@ export default function AuthLayout() {
 
     let isActive = true;
 
-    checkHasCircles().then(
-      (hasCircles) => {
+    findLanding().then(
+      (href) => {
         if (isActive) {
-          setLanding(hasCircles ? FEED_HREF : DISCOVER_HREF);
+          setLanding(href);
         }
       },
       () => {

@@ -7,14 +7,17 @@ import { useSession } from '../session/SessionProvider';
 
 export const isItemId = isUuid;
 
-export function useItemDetailQuery(id: string | undefined) {
+export function useItemDetailQuery(
+  id: string | undefined,
+  shareToken?: string,
+) {
   const { authenticatedApiFetch } = useSession();
   const itemId = id ?? '';
 
   return useQuery<ItemDetailResponse>({
-    queryKey: itemKeys.detail(itemId),
+    queryKey: itemKeys.detail(itemId, shareToken),
     queryFn: ({ signal }) =>
-      fetchItemDetail(authenticatedApiFetch, itemId, { signal }),
+      fetchItemDetail(authenticatedApiFetch, itemId, { shareToken, signal }),
     enabled: isItemId(id),
   });
 }

@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { act, renderRouter } from 'expo-router/testing-library';
-import { router } from 'expo-router';
+import { router, type Href } from 'expo-router';
 
+import { redirectSystemPath } from '../../app/+native-intent';
 import type { ApiFetch } from '../lib/api';
 import type { useSession } from '../session/SessionProvider';
 import MockFontAwesome6 from '../test-utils/mockFontAwesome6';
@@ -93,6 +94,7 @@ function buildApi(probe: ProbeAnswer) {
 function sessionValue(
   status: SessionValue['status'],
   authenticatedApiFetch: ApiFetch,
+  user = member,
 ): SessionValue {
   return {
     authenticatedApiFetch,
@@ -104,7 +106,7 @@ function sessionValue(
     signIn: jest.fn(),
     signOut: jest.fn(),
     status,
-    user: status === 'signed-in' ? member : null,
+    user: status === 'signed-in' || status === 'signing-out' ? user : null,
   };
 }
 
@@ -156,6 +158,97 @@ describe('landing after sign-in', () => {
     expect(await screen.findByText('Nothing here yet')).toBeTruthy();
     expect(getPathname()).toBe('/');
     expect(screen.queryByTestId('join-circle-prompt')).toBeNull();
+  });
+
+  test.each(['/', '/sign-in'])(
+    'a link opened while signed out at %s opens after sign-in',
+    async (initialUrl) => {
+      const api = buildApi('some');
+
+      mockSetSession(sessionValue('signed-out', api));
+      const { getPathname, getSearchParams } = renderRouter('app', {
+        initialUrl,
+      });
+
+      expect(await screen.findByText('Borrow more, buy less.')).toBeTruthy();
+      act(() => {
+        router.navigate(
+          redirectSystemPath({ path: 'meutch://share/item/a.b' }) as Href,
+        );
+      });
+      await waitFor(() => expect(getPathname()).toBe('/sign-in'));
+      act(() => {
+        mockSetSession(sessionValue('signed-in', api));
+      });
+
+      await waitFor(() => expect(getPathname()).toBe('/item/shared'));
+      expect(getSearchParams()).toEqual({ share_token: 'a.b' });
+    },
+  );
+
+  async function openLinkWhileSignedIn(api: ApiFetch) {
+    mockSetSession(sessionValue('signed-in', api));
+    const result = renderRouter('app');
+    expect(await screen.findByText('Nothing here yet')).toBeTruthy();
+    act(() => {
+      router.navigate(
+        redirectSystemPath({ path: 'meutch://share/item/a.b' }) as Href,
+      );
+    });
+    await waitFor(() => expect(result.getPathname()).toBe('/item/shared'));
+
+    return result;
+  }
+
+  async function endSession(api: ApiFetch) {
+    act(() => {
+      mockSetSession(sessionValue('signed-out', api));
+    });
+    expect(await screen.findByText('Borrow more, buy less.')).toBeTruthy();
+  }
+
+  test('a link opened before signing out is not reopened by the next sign-in', async () => {
+    const api = buildApi('some');
+    const { getPathname } = await openLinkWhileSignedIn(api);
+
+    act(() => {
+      mockSetSession(sessionValue('signing-out', api));
+    });
+    await endSession(api);
+    act(() => {
+      mockSetSession(sessionValue('signed-in', api));
+    });
+
+    expect(await screen.findByText('Nothing here yet')).toBeTruthy();
+    expect(getPathname()).toBe('/');
+  });
+
+  test('a link opened as the session expires opens after signing back in', async () => {
+    const api = buildApi('some');
+    const { getPathname, getSearchParams } = await openLinkWhileSignedIn(api);
+
+    await endSession(api);
+    act(() => {
+      mockSetSession(sessionValue('signed-in', api));
+    });
+
+    await waitFor(() => expect(getPathname()).toBe('/item/shared'));
+    expect(getSearchParams()).toEqual({ share_token: 'a.b' });
+  });
+
+  test('a link kept from an expired session does not open for another member', async () => {
+    const api = buildApi('some');
+    const { getPathname } = await openLinkWhileSignedIn(api);
+
+    await endSession(api);
+    act(() => {
+      mockSetSession(
+        sessionValue('signed-in', api, { ...member, id: 'another-member' }),
+      );
+    });
+
+    expect(await screen.findByText('Nothing here yet')).toBeTruthy();
+    expect(getPathname()).toBe('/');
   });
 
   test('a failed circles check falls back to the Feed', async () => {

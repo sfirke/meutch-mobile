@@ -744,6 +744,18 @@ describe('<CircleDetailScreen /> admin header', () => {
     expect(mockRouter.push).toHaveBeenCalledWith(`/circle/${CIRCLE_ID}/edit`);
   });
 
+  test.each([
+    ['open', true],
+    ['secret', false],
+  ])('sharing a %s circle is offered: %s', async (circleType, isOffered) => {
+    renderCircle({ is_member: true, circle_type: circleType });
+
+    expect(await screen.findByText("You're a member")).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Share' }) !== null).toBe(
+      isOffered,
+    );
+  });
+
   test('hides the edit button from a member', async () => {
     renderCircle({ is_member: true });
 

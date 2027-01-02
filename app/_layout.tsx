@@ -45,6 +45,8 @@ function RootNavigator() {
         <Stack.Screen name="circle" options={{ headerShown: false }} />
         <Stack.Screen name="profile" options={{ headerShown: false }} />
         <Stack.Screen name="user" options={{ headerShown: false }} />
+        <Stack.Screen name="category" options={{ headerShown: false }} />
+        <Stack.Screen name="tag" options={{ headerShown: false }} />
       </Stack>
       <PushEvents />
     </>

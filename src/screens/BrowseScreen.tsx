@@ -24,7 +24,12 @@ import { PagingFooter } from '../components/PagingFooter';
 import { QueryStateView } from '../components/QueryStateView';
 import { SearchField } from '../components/SearchField';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import type { ItemListPage, ItemSort, ItemSummary } from '../lib/items';
+import type {
+  ItemCategory,
+  ItemListPage,
+  ItemSort,
+  ItemSummary,
+} from '../lib/items';
 import { circleKeys, itemKeys, type ItemListFilters } from '../lib/queryKeys';
 import { useHasCirclesQuery } from '../query/useHasCirclesQuery';
 import { useItemsQuery } from '../query/useItemsQuery';
@@ -169,6 +174,13 @@ export function BrowseScreen({
     [router],
   );
 
+  const handlePressCategory = useCallback(
+    (category: ItemCategory) => {
+      router.push(`/category/${category.id}`);
+    },
+    [router],
+  );
+
   const hasNextPageError = isError && items.length > 0 && hasNextPage;
 
   const handleEndReached = useCallback(() => {
@@ -219,14 +231,18 @@ export function BrowseScreen({
 
       return (
         <>
-          <ItemCard item={item} onPress={handlePressItem} />
+          <ItemCard
+            item={item}
+            onPress={handlePressItem}
+            onPressCategory={handlePressCategory}
+          />
           {needsSpacer ? (
             <View style={styles.spacer} testID="browse-grid-spacer" />
           ) : null}
         </>
       );
     },
-    [handlePressItem, items.length],
+    [handlePressCategory, handlePressItem, items.length],
   );
 
   const renderEmpty = useCallback(() => {

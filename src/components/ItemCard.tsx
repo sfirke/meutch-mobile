@@ -8,7 +8,7 @@ import {
   ViewStyle,
 } from 'react-native';
 
-import type { ItemSummary } from '../lib/items';
+import type { ItemCategory, ItemSummary } from '../lib/items';
 import { colors, radii, shadows, spacing, typography } from '../theme';
 import { Icon } from './Icon';
 import { ImagePlaceholder } from './ImagePlaceholder';
@@ -17,6 +17,8 @@ import { getAvailabilityBadge, type AvailabilityBadgeTone } from './itemBadge';
 export type ItemCardProps = {
   item: ItemSummary;
   onPress?: (item: ItemSummary) => void;
+  /** Makes the category chip tappable. */
+  onPressCategory?: (category: ItemCategory) => void;
   style?: StyleProp<ViewStyle>;
 };
 
@@ -42,14 +44,44 @@ function buildAccessibilityLabel(
   return parts.join(', ');
 }
 
-export function ItemCard({ item, onPress, style }: ItemCardProps) {
+const CATEGORY_ACTION = 'category';
+
+const CATEGORY_HIT_SLOP = { bottom: 10, left: 10, right: 10, top: 10 };
+
+export function ItemCard({
+  item,
+  onPress,
+  onPressCategory,
+  style,
+}: ItemCardProps) {
   const badge = getAvailabilityBadge(item);
   const truncatedDescription = item.description?.trim() || null;
 
   return (
     <Pressable
+      // Screen readers treat the card as one element, so the chip inside it is
+      // offered as an action instead.
+      accessibilityActions={
+        onPressCategory
+          ? [
+              {
+                name: CATEGORY_ACTION,
+                label: `See items in ${item.category.name}`,
+              },
+            ]
+          : undefined
+      }
       accessibilityLabel={buildAccessibilityLabel(item, badge?.label)}
       accessibilityRole={onPress ? 'button' : undefined}
+      onAccessibilityAction={
+        onPressCategory
+          ? ({ nativeEvent }) => {
+              if (nativeEvent.actionName === CATEGORY_ACTION) {
+                onPressCategory(item.category);
+              }
+            }
+          : undefined
+      }
       onPress={onPress ? () => onPress(item) : undefined}
       style={[styles.card, style]}
     >
@@ -99,10 +131,20 @@ export function ItemCard({ item, onPress, style }: ItemCardProps) {
           </Text>
         ) : null}
 
-        <View style={styles.categoryChip}>
+        <Pressable
+          accessible={false}
+          disabled={!onPressCategory}
+          hitSlop={CATEGORY_HIT_SLOP}
+          onPress={() => onPressCategory?.(item.category)}
+          style={({ pressed }) => [
+            styles.categoryChip,
+            pressed && styles.pressed,
+          ]}
+          testID="item-card-category"
+        >
           <Icon color={colors.secondary} name="category" size={11} />
           <Text style={styles.categoryText}>{item.category.name}</Text>
-        </View>
+        </Pressable>
       </View>
     </Pressable>
   );
@@ -170,6 +212,9 @@ const styles = StyleSheet.create({
   name: {
     color: colors.text,
     ...typography.itemName,
+  },
+  pressed: {
+    opacity: 0.75,
   },
   ribbon: {
     alignItems: 'center',

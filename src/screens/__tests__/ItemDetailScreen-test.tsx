@@ -204,6 +204,20 @@ describe('<ItemDetailScreen />', () => {
     expectOnlyReads(authenticatedApiFetch);
   });
 
+  test('opens the category and each tag', async () => {
+    renderScreen();
+
+    fireEvent.press(
+      await screen.findByRole('link', { name: 'Items in Tools' }),
+    );
+    fireEvent.press(screen.getByRole('link', { name: 'Items tagged power' }));
+
+    expect(mockPush.mock.calls).toEqual([
+      ['/category/c3333333-3333-4333-8333-333333333333'],
+      ['/tag/d4444444-4444-4444-8444-444444444444'],
+    ]);
+  });
+
   test('omits the description when the item has none', async () => {
     renderScreen({ item: { description: null } });
 

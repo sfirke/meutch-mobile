@@ -104,6 +104,13 @@ export type ItemListPage = {
   pagination: Pagination;
 };
 
+/** What a category or tag screen lists the items of. */
+export type ItemGroupKind = 'category' | 'tag';
+
+export type ItemGroupPage = ItemListPage & {
+  group: { id: string; name: string };
+};
+
 export type ItemDetailResponse = {
   item: ItemDetail;
   viewer: ItemViewerState;
@@ -130,6 +137,15 @@ export type FetchItemsOptions = {
   sort?: ItemSort;
   /** The backend rejects `per_page` above 50 with a 422; it does not clamp. */
   perPage?: number;
+  signal?: AbortSignal;
+};
+
+export type FetchItemGroupOptions = {
+  kind: ItemGroupKind;
+  id: string;
+  page: number;
+  /** The backend default `both` is never sent. */
+  itemType?: ItemTypeFilter;
   signal?: AbortSignal;
 };
 
@@ -386,6 +402,38 @@ export async function fetchItems(
   });
 
   return parseItemListPage(await readJsonOrThrow<unknown>(response));
+}
+
+const ITEM_GROUP_PATHS: Record<ItemGroupKind, string> = {
+  category: '/categories',
+  tag: '/tags',
+};
+
+/** A page of the items in one category, or with one tag. */
+export async function fetchItemGroup(
+  fetchImpl: ApiFetch,
+  { kind, id, page, itemType, signal }: FetchItemGroupOptions,
+): Promise<ItemGroupPage> {
+  const params: QueryParam[] = [['page', String(page)]];
+
+  if (itemType && itemType !== 'both') {
+    params.push(['item_type', itemType]);
+  }
+
+  const response = await fetchImpl(
+    `${ITEM_GROUP_PATHS[kind]}/${encodeURIComponent(id)}/items${buildQueryString(params)}`,
+    { signal },
+  );
+  const payload = await readJsonOrThrow<unknown>(response);
+
+  if (!isObject(payload)) {
+    throw new Error(INVALID_ITEMS);
+  }
+
+  return {
+    ...parseItemListPage(payload),
+    group: parseNamedReference(payload[kind], INVALID_ITEMS),
+  };
 }
 
 export async function fetchMyItems(

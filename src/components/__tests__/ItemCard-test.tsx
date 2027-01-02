@@ -182,4 +182,39 @@ describe('<ItemCard />', () => {
     expect(screen.getByText(longName).props.numberOfLines).toBe(2);
     expect(screen.getByText(longDescription).props.numberOfLines).toBe(3);
   });
+
+  test('opens the category from the chip or as a screen reader action', () => {
+    const onPress = jest.fn();
+    const onPressCategory = jest.fn();
+    const item = buildItem();
+    render(
+      <ItemCard
+        item={item}
+        onPress={onPress}
+        onPressCategory={onPressCategory}
+      />,
+    );
+
+    fireEvent.press(screen.getByText('Tools'));
+    expect(onPressCategory).toHaveBeenCalledWith(item.category);
+    expect(onPress).not.toHaveBeenCalled();
+
+    const card = screen.getByRole('button');
+    expect(card.props.accessibilityActions).toEqual([
+      { name: 'category', label: 'See items in Tools' },
+    ]);
+    fireEvent(card, 'accessibilityAction', {
+      nativeEvent: { actionName: 'category' },
+    });
+    expect(onPressCategory).toHaveBeenCalledTimes(2);
+  });
+
+  test('a tap on the chip opens the item when categories are not tappable', () => {
+    const onPress = jest.fn();
+    render(<ItemCard item={buildItem()} onPress={onPress} />);
+
+    fireEvent.press(screen.getByText('Tools'));
+
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
 });

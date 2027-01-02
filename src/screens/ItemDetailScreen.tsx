@@ -19,6 +19,7 @@ import {
   getAvailabilityBadge,
   type AvailabilityBadgeTone,
 } from '../components/itemBadge';
+import { LinkChip } from '../components/LinkChip';
 import { LinkedText } from '../components/LinkedText';
 import { MemberPressable } from '../components/MemberPressable';
 import { MessageComposer } from '../components/MessageComposer';
@@ -387,10 +388,12 @@ function ItemDetailBody({
       <View style={styles.section}>
         <Text style={styles.sectionLabel}>Category</Text>
         <View style={styles.chipRow}>
-          <View style={styles.chip}>
-            <Icon color={colors.secondary} name="category" size={12} />
-            <Text style={styles.chipText}>{item.category.name}</Text>
-          </View>
+          <LinkChip
+            accessibilityLabel={`Items in ${item.category.name}`}
+            icon="category"
+            label={item.category.name}
+            onPress={() => router.push(`/category/${item.category.id}`)}
+          />
         </View>
       </View>
 
@@ -399,9 +402,12 @@ function ItemDetailBody({
           <Text style={styles.sectionLabel}>Tags</Text>
           <View style={styles.chipRow}>
             {item.tags.map((tag) => (
-              <View key={tag.id} style={styles.chip}>
-                <Text style={styles.chipText}>{tag.name}</Text>
-              </View>
+              <LinkChip
+                accessibilityLabel={`Items tagged ${tag.name}`}
+                key={tag.id}
+                label={tag.name}
+                onPress={() => router.push(`/tag/${tag.id}`)}
+              />
             ))}
           </View>
         </View>
@@ -595,23 +601,12 @@ const styles = StyleSheet.create({
     color: colors.text,
     ...typography.label,
   },
-  chip: {
-    alignItems: 'center',
-    backgroundColor: colors.surface,
-    borderRadius: radii.lg,
-    flexDirection: 'row',
-    gap: spacing[4],
-    paddingHorizontal: spacing[12],
-    paddingVertical: spacing[4],
-  },
   chipRow: {
+    columnGap: spacing[8],
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: spacing[8],
-  },
-  chipText: {
-    color: colors.secondary,
-    ...typography.itemMeta,
+    // The chips' touch areas are taller than they look; keep them by the label.
+    marginTop: -spacing[10],
   },
   deleteButton: {
     borderColor: colors.danger,

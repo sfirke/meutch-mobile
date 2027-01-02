@@ -43,20 +43,20 @@ The app now covers what a member does on the website, apart from the [web-only f
 | Giveaways | 15 | Merged |
 | Request writes | 16 | Merged |
 | Sign up and onboarding | 17 | Merged |
-| Back button on iOS | [#48](https://github.com/sfirke/meutch-mobile/pull/48) | In review |
-| Category and tag browse | 18, [#49](https://github.com/sfirke/meutch-mobile/pull/49) | In review |
-| Share links | [#50](https://github.com/sfirke/meutch-mobile/pull/50) | In review |
+| Back button on iOS | [#48](https://github.com/sfirke/meutch-mobile/pull/48) | Merged |
+| Category and tag browse | 18, [#49](https://github.com/sfirke/meutch-mobile/pull/49) | Merged |
+| Share links | [#50](https://github.com/sfirke/meutch-mobile/pull/50) | Merged |
+| Push notifications | [#53](https://github.com/sfirke/meutch-mobile/pull/53) | Merged, see [PUSH_NOTIFICATIONS.md](PUSH_NOTIFICATIONS.md) |
+| Bad connections | [#55](https://github.com/sfirke/meutch-mobile/pull/55) | Merged, see [BAD_CONNECTIONS_DESIGN.md](BAD_CONNECTIONS_DESIGN.md) |
 
 The numbers in the PRs column are this plan's own, except where they link to GitHub.
 
 ## Next
 
-### Release category and tag browse, and share links
+### Let share links open the app
 
-1. Merge the backend endpoints: [meutch#659](https://github.com/sfirke/meutch/pull/659) for categories and tags, [meutch#660](https://github.com/sfirke/meutch/pull/660) for 30-day item links.
-2. Merge the three mobile PRs in order: #48, #49, #50.
-3. To let links open the app from other apps, merge [meutch#661](https://github.com/sfirke/meutch/pull/661) and set `IOS_APP_ID` and `ANDROID_CERT_FINGERPRINTS` on the server. Then make a new build, with the Associated Domains capability turned on for the iOS app ID.
-4. Tap a `https://meutch.com/share/...` link in another app, on iOS and Android, with the app installed and without it.
+1. Merge [meutch#661](https://github.com/sfirke/meutch/pull/661) and set `IOS_APP_ID` and `ANDROID_CERT_FINGERPRINTS` on the server. Then make a new build, with the Associated Domains capability turned on for the iOS app ID.
+2. Tap a `https://meutch.com/share/...` link in another app, on iOS and Android, with the app installed and without it.
 
 ### PR 6: Android internal distribution
 
@@ -66,7 +66,7 @@ The numbers in the PRs column are this plan's own, except where they link to Git
 
 ### Later
 
-- **Push notifications:** replacing the emails the web sends, such as message notifications and loan due-soon and overdue reminders.
+- **Push notifications:** finish the credential [setup](PUSH_NOTIFICATIONS.md#setup).
 - **Static pages and contact:** link to About, How it works, Terms, Privacy policy, and the Contact form on the web. The privacy policy link is required for store listings.
 - **Store submission** and release automation. Sign up and in-app account deletion, which the stores require, are done.
 
@@ -95,6 +95,7 @@ Still to check on a device:
 - the location permission prompt and a denial, at sign up and in the profile
 - password autofill, and the real confirmation and reset emails (staging sends no email)
 - the Android date picker, including its minimum and maximum dates
+- the [bad connection checks](BAD_CONNECTIONS_DESIGN.md#testing), on new development builds
 
 ## Web-Only By Design
 

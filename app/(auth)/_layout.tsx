@@ -12,7 +12,7 @@ const FEED_HREF: Href = '/';
 const DISCOVER_HREF: Href = '/circles?view=discover';
 
 export default function AuthLayout() {
-  const { authenticatedApiFetch, status } = useSession();
+  const { authenticatedApiFetch, status, user } = useSession();
   const queryClient = useQueryClient();
   // The root navigator renders nothing while a stored session is restored, so
   // a restored member reaches this layout already signed in (a deep link to
@@ -34,7 +34,7 @@ export default function AuthLayout() {
 
   const findLanding = useEffectEvent(async (): Promise<Href> => {
     // A link opened while signed out wins over the usual landing.
-    const pendingLink = takePendingLink();
+    const pendingLink = takePendingLink(user?.id);
 
     if (pendingLink) {
       return pendingLink as Href;

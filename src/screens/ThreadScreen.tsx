@@ -1,5 +1,10 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Stack,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
   Pressable,
@@ -26,10 +31,12 @@ import { MemberPressable } from '../components/MemberPressable';
 import { MessageBubble } from '../components/MessageBubble';
 import { QueryStateView } from '../components/QueryStateView';
 import { ThreadContextCard } from '../components/ThreadContextCard';
+import { isUnconfirmedWriteError } from '../lib/api';
 import {
   describeError,
   readFieldError,
   type ErrorCopyOverrides,
+  UNCONFIRMED_MESSAGE_COPY,
 } from '../lib/errorCopy';
 import type { MessageSummary, MessageThread } from '../lib/messages';
 import { DELETED_USER_NAME, isUuid } from '../lib/parse';
@@ -87,7 +94,10 @@ function Composer({
 }: ComposerProps) {
   const canSend = draft.trim().length > 0 && !isSending;
   const failure = error ? describeError(error) : null;
-  const failureMessage = readFieldError(error, 'body') ?? failure?.message;
+  const failureMessage =
+    error && isUnconfirmedWriteError(error)
+      ? UNCONFIRMED_MESSAGE_COPY
+      : (readFieldError(error, 'body') ?? failure?.message);
 
   return (
     <View
@@ -251,7 +261,6 @@ export function ThreadScreen() {
   const markRead = useMarkThreadReadMutation(anchorId);
   const threadKey = useMemo(() => messageKeys.thread(anchorId), [anchorId]);
   const [draft, setDraft] = useState('');
-  const hasMarkedRead = useRef(false);
   const now = useMemo(() => new Date(), []);
 
   useRefreshOnFocus(threadKey);
@@ -259,18 +268,17 @@ export function ThreadScreen() {
 
   const markThreadRead = markRead.mutate;
   const isUnread = data?.has_unread_messages ?? false;
+  const isFocused = useIsFocused();
 
-  // Once per mount, and only when something is unread. `has_unread_messages`
-  // excludes messages tied to a pending loan request, so the inbox row can
+  // Also runs when a new message arrives while the thread is open, but not while
+  // another screen covers it.
+  // `has_unread_messages` excludes messages tied to a pending loan request, so the inbox row can
   // stay unread after this fires; that matches the web app.
   useEffect(() => {
-    if (hasMarkedRead.current || !isUnread) {
-      return;
+    if (isFocused && isUnread) {
+      markThreadRead();
     }
-
-    hasMarkedRead.current = true;
-    markThreadRead();
-  }, [isUnread, markThreadRead]);
+  }, [isFocused, isUnread, markThreadRead]);
 
   const handlePressItem = useCallback(
     (itemId: string) => {

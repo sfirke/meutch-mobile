@@ -124,6 +124,7 @@ export const defaultSettingsFixture = {
   digest_include_loans: true,
   digest_giveaways_include_public: false,
   digest_requests_include_public: false,
+  push_replaces_email: false,
 };
 
 // Collection envelope key per path prefix; unlisted paths fall back to items.

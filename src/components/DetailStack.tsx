@@ -2,6 +2,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Platform, Pressable, StyleSheet } from 'react-native';
 
 import { colors } from '../theme';
+import { connectionScreenLayout } from './ConnectionBanner';
 import { Icon } from './Icon';
 import { RequireSession } from './RequireSession';
 
@@ -39,6 +40,7 @@ export function DetailStack() {
   return (
     <RequireSession>
       <Stack
+        screenLayout={connectionScreenLayout}
         screenOptions={({ navigation, route }) => ({
           // Later screens get iOS's own button; this makes it look the same.
           headerBackButtonDisplayMode: 'minimal',

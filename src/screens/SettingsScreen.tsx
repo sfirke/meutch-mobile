@@ -5,6 +5,7 @@ import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 
 import { FieldError } from '../components/FieldError';
 import { Icon } from '../components/Icon';
+import { PushSettings } from '../components/PushSettings';
 import { QueryStateView } from '../components/QueryStateView';
 import { clampRadius, RadiusInput } from '../components/RadiusInput';
 import { SegmentedControl } from '../components/SegmentedControl';
@@ -38,6 +39,7 @@ const SETTINGS_FIELDS: readonly (keyof UserSettings)[] = [
   'digest_include_loans',
   'digest_giveaways_include_public',
   'digest_requests_include_public',
+  'push_replaces_email',
 ];
 
 const FREQUENCY_LABELS: Record<DigestFrequency, string> = {
@@ -199,6 +201,21 @@ function SettingsForm({ settings }: SettingsFormProps) {
         <FieldError
           field="vacation_mode"
           message={validation.fields.vacation_mode}
+        />
+      </View>
+
+      <View style={styles.section}>
+        <Text style={styles.sectionLabel}>Notifications</Text>
+        <PushSettings />
+        <SwitchRow
+          description="You'll still get an email when a notification can't be sent."
+          label="Skip emails about the same things"
+          onValueChange={(value) => update('push_replaces_email', value)}
+          value={form.push_replaces_email}
+        />
+        <FieldError
+          field="push_replaces_email"
+          message={validation.fields.push_replaces_email}
         />
       </View>
 

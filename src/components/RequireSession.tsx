@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, type PropsWithChildren } from 'react';
 
-import { setPendingLink } from '../session/pendingLink';
+import { keepPendingLinkFor, setPendingLink } from '../session/pendingLink';
 import { useSession } from '../session/SessionProvider';
 
 // A link can open over a sign-in screen that is already there. `Redirect` would
@@ -25,16 +25,22 @@ function ReturnToSignIn() {
  * settles on `signed-out`.
  */
 export function RequireSession({ children }: PropsWithChildren) {
-  const { status } = useSession();
+  const { status, user } = useSession();
+  const userId = user?.id;
 
-  // A link opened during this session is not for whoever signs in next.
+  // Signing out drops a link opened during this session. If the session expires
+  // instead, the link is kept, but only for the same member.
   useEffect(() => {
-    if (status !== 'signed-in') {
+    if (status === 'signing-out') {
+      setPendingLink(null);
+    }
+
+    if (status !== 'signed-in' || !userId) {
       return undefined;
     }
 
-    return () => setPendingLink(null);
-  }, [status]);
+    return () => keepPendingLinkFor(userId);
+  }, [status, userId]);
 
   if (status === 'restoring') {
     return null;

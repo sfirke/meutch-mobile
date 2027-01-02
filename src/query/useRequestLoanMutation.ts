@@ -9,6 +9,7 @@ import {
   type LoanMutationResponse,
   type LoanRequestInput,
 } from '../lib/loans';
+import { usePush } from '../push/PushProvider';
 import { useSession } from '../session/SessionProvider';
 import { invalidateLoanCaches } from './loanCacheUpdates';
 
@@ -17,9 +18,13 @@ export function useRequestLoanMutation(
 ): UseMutationResult<LoanMutationResponse, Error, LoanRequestInput> {
   const { authenticatedApiFetch } = useSession();
   const queryClient = useQueryClient();
+  const { suggest } = usePush();
 
   return useMutation<LoanMutationResponse, Error, LoanRequestInput>({
     mutationFn: (input) => requestLoan(authenticatedApiFetch, itemId, input),
-    onSuccess: (response) => invalidateLoanCaches(queryClient, response.loan),
+    onSuccess: (response) => {
+      suggest();
+      return invalidateLoanCaches(queryClient, response.loan);
+    },
   });
 }

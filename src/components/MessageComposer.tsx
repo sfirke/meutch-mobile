@@ -1,7 +1,12 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { describeError, readFieldError } from '../lib/errorCopy';
+import { isUnconfirmedWriteError } from '../lib/api';
+import {
+  describeError,
+  readFieldError,
+  UNCONFIRMED_MESSAGE_COPY,
+} from '../lib/errorCopy';
 import type { ConversationSubject } from '../lib/messages';
 import { useStartConversationMutation } from '../query/useStartConversationMutation';
 import { colors, radii, spacing, typography } from '../theme';
@@ -34,7 +39,10 @@ export function MessageComposer({
   const [draft, setDraft] = useState('');
   const canSend = draft.trim().length > 0 && !send.isPending;
   const failure = send.error ? describeError(send.error) : null;
-  const failureMessage = readFieldError(send.error, 'body') ?? failure?.message;
+  const failureMessage =
+    send.error && isUnconfirmedWriteError(send.error)
+      ? UNCONFIRMED_MESSAGE_COPY
+      : (readFieldError(send.error, 'body') ?? failure?.message);
 
   const handleSend = () => {
     const body = draft.trim();

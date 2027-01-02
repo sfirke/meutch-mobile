@@ -94,6 +94,7 @@ function buildApi(probe: ProbeAnswer) {
 function sessionValue(
   status: SessionValue['status'],
   authenticatedApiFetch: ApiFetch,
+  user = member,
 ): SessionValue {
   return {
     authenticatedApiFetch,
@@ -105,7 +106,7 @@ function sessionValue(
     signIn: jest.fn(),
     signOut: jest.fn(),
     status,
-    user: status === 'signed-in' ? member : null,
+    user: status === 'signed-in' || status === 'signing-out' ? user : null,
   };
 }
 
@@ -185,20 +186,65 @@ describe('landing after sign-in', () => {
     },
   );
 
-  test('a link opened before signing out is not reopened by the next sign-in', async () => {
-    const api = buildApi('some');
-
+  async function openLinkWhileSignedIn(api: ApiFetch) {
     mockSetSession(sessionValue('signed-in', api));
-    const { getPathname } = renderRouter('app', {
-      initialUrl: redirectSystemPath({ path: 'meutch://share/item/a.b' }),
+    const result = renderRouter('app');
+    expect(await screen.findByText('Nothing here yet')).toBeTruthy();
+    act(() => {
+      router.navigate(
+        redirectSystemPath({ path: 'meutch://share/item/a.b' }) as Href,
+      );
     });
-    await waitFor(() => expect(getPathname()).toBe('/item/shared'));
+    await waitFor(() => expect(result.getPathname()).toBe('/item/shared'));
+
+    return result;
+  }
+
+  async function endSession(api: ApiFetch) {
     act(() => {
       mockSetSession(sessionValue('signed-out', api));
     });
     expect(await screen.findByText('Borrow more, buy less.')).toBeTruthy();
+  }
+
+  test('a link opened before signing out is not reopened by the next sign-in', async () => {
+    const api = buildApi('some');
+    const { getPathname } = await openLinkWhileSignedIn(api);
+
+    act(() => {
+      mockSetSession(sessionValue('signing-out', api));
+    });
+    await endSession(api);
     act(() => {
       mockSetSession(sessionValue('signed-in', api));
+    });
+
+    expect(await screen.findByText('Nothing here yet')).toBeTruthy();
+    expect(getPathname()).toBe('/');
+  });
+
+  test('a link opened as the session expires opens after signing back in', async () => {
+    const api = buildApi('some');
+    const { getPathname, getSearchParams } = await openLinkWhileSignedIn(api);
+
+    await endSession(api);
+    act(() => {
+      mockSetSession(sessionValue('signed-in', api));
+    });
+
+    await waitFor(() => expect(getPathname()).toBe('/item/shared'));
+    expect(getSearchParams()).toEqual({ share_token: 'a.b' });
+  });
+
+  test('a link kept from an expired session does not open for another member', async () => {
+    const api = buildApi('some');
+    const { getPathname } = await openLinkWhileSignedIn(api);
+
+    await endSession(api);
+    act(() => {
+      mockSetSession(
+        sessionValue('signed-in', api, { ...member, id: 'another-member' }),
+      );
     });
 
     expect(await screen.findByText('Nothing here yet')).toBeTruthy();

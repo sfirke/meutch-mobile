@@ -3,11 +3,20 @@ import { useEffect } from 'react';
 import { Text } from 'react-native';
 
 import { ApiError } from '../../lib/api';
-import { sessionClient, type AuthenticatedUser } from '../../lib/session';
+import {
+  sessionClient,
+  SessionExpiredError,
+  SessionRequiredError,
+  type AuthenticatedUser,
+} from '../../lib/session';
 import { SessionProvider, useSession } from '../SessionProvider';
 
 jest.mock('../../lib/session', () => {
-  class SessionExpiredError extends Error {}
+  class SessionExpiredError extends Error {
+    constructor() {
+      super('Your session has expired. Please sign in again.');
+    }
+  }
   class SessionRequiredError extends Error {}
 
   return {
@@ -150,6 +159,107 @@ describe('SessionProvider', () => {
       notice: null,
       status: 'signed-in',
       user: 'user-1',
+    });
+  });
+
+  function listener() {
+    return mockedClient.subscribe.mock.calls[0][0];
+  }
+
+  test('opens from the stored session before the launch check answers', async () => {
+    let finishCheck = (_user: AuthenticatedUser) => {};
+    mockedClient.refreshUser.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishCheck = resolve;
+      }),
+    );
+
+    await renderProvider(member);
+
+    expect(mockedClient.refreshUser).toHaveBeenCalledTimes(1);
+    expect(readState()).toMatchObject({ status: 'signed-in', user: 'user-1' });
+
+    await act(async () => finishCheck(member));
+  });
+
+  test('skips the launch check when nobody is signed in', async () => {
+    await renderProvider(null);
+
+    expect(mockedClient.refreshUser).not.toHaveBeenCalled();
+  });
+
+  test('a rejected launch check signs out with the expired message', async () => {
+    mockedClient.refreshUser.mockImplementationOnce(async () => {
+      listener()(null);
+      throw new SessionExpiredError();
+    });
+
+    mockedClient.restoreSession.mockResolvedValueOnce(member);
+    render(
+      <SessionProvider>
+        <Consumer />
+      </SessionProvider>,
+    );
+
+    await waitFor(() =>
+      expect(readState()).toMatchObject({
+        errorMessage: 'Your session has expired. Please sign in again.',
+        status: 'signed-out',
+      }),
+    );
+  });
+
+  test('a launch check that cannot reach the server changes nothing', async () => {
+    mockedClient.refreshUser.mockRejectedValueOnce(new Error('fetch failed'));
+
+    await renderProvider(member);
+    await act(async () => {});
+
+    expect(readState()).toMatchObject({
+      errorMessage: null,
+      status: 'signed-in',
+    });
+  });
+
+  test('a launch check landing during sign-out does not sign back in', async () => {
+    let finishLogout = () => {};
+    mockedClient.logout.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishLogout = resolve;
+      }),
+    );
+    await renderProvider(member);
+
+    let signOut = Promise.resolve();
+    act(() => {
+      signOut = latest.session!.signOut();
+    });
+    act(() => listener()(member));
+    expect(readState().status).toBe('signing-out');
+
+    await act(async () => {
+      finishLogout();
+      await signOut;
+    });
+    expect(readState().status).toBe('signed-out');
+  });
+
+  test('a late profile refresh leaves a newer sign-in alone', async () => {
+    await renderProvider(member);
+    mockedClient.refreshUser.mockRejectedValueOnce(new SessionRequiredError());
+    mockedClient.getCurrentUser.mockReturnValueOnce({
+      ...member,
+      id: 'user-2',
+    });
+
+    await act(async () => {
+      await latest.session!.refreshUser();
+    });
+
+    expect(readState()).toMatchObject({
+      errorMessage: null,
+      status: 'signed-in',
+      user: 'user-2',
     });
   });
 });

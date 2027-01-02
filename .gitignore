@@ -41,3 +41,7 @@ Thumbs.db
 # Generated native folders
 android/
 ios/
+
+# Google service account keys, such as the one that sends Android notifications
+*service-account*.json
+*firebase-adminsdk*.json

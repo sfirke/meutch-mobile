@@ -1,6 +1,7 @@
 import { Tabs } from 'expo-router/js-tabs';
 import { StyleSheet } from 'react-native';
 
+import { connectionScreenLayout } from '../../src/components/ConnectionBanner';
 import { CreateMenu } from '../../src/components/CreateMenu';
 import { Icon } from '../../src/components/Icon';
 import { RequireSession } from '../../src/components/RequireSession';
@@ -13,6 +14,7 @@ export default function TabsLayout() {
   return (
     <RequireSession>
       <Tabs
+        screenLayout={connectionScreenLayout}
         screenOptions={{
           headerRight: () => <CreateMenu />,
           headerRightContainerStyle: styles.headerRight,

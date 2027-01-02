@@ -259,8 +259,45 @@ describe('isUnconfirmedWriteError', () => {
     ).toBe(false);
   });
 
+  it.each(['API_READ_ONLY', 'API_DISABLED'])(
+    'treats %s maintenance as a refusal',
+    (code) => {
+      expect(
+        isUnconfirmedWriteError(
+          new ApiError({ code, message: 'x', status: 503 }),
+        ),
+      ).toBe(false);
+    },
+  );
+
   it('treats session errors as never sent', () => {
     expect(isUnconfirmedWriteError(new SessionExpiredError())).toBe(false);
     expect(isUnconfirmedWriteError(new SessionRequiredError())).toBe(false);
+  });
+});
+
+describe('a reply cut off partway through its body', () => {
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  const cutOff = (ok: boolean, status: number) =>
+    ({ ok, status, json: () => new Promise(() => {}) }) as unknown as Response;
+
+  it('times out a successful reply', async () => {
+    const result = expect(
+      readJsonOrThrow(cutOff(true, 200)),
+    ).rejects.toBeInstanceOf(RequestTimeoutError);
+
+    await jest.advanceTimersByTimeAsync(20_000);
+    await result;
+  });
+
+  it('falls back to the status of an error reply', async () => {
+    const result = expect(
+      readJsonOrThrow(cutOff(false, 502)),
+    ).rejects.toMatchObject({ code: 'API_ERROR', status: 502 });
+
+    await jest.advanceTimersByTimeAsync(20_000);
+    await result;
   });
 });

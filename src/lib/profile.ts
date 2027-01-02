@@ -122,6 +122,7 @@ export type UserSettings = {
   digest_include_loans: boolean;
   digest_giveaways_include_public: boolean;
   digest_requests_include_public: boolean;
+  push_replaces_email: boolean;
 };
 
 export type FetchProfileOptions = {
@@ -237,6 +238,7 @@ export function parseUserSettings(value: unknown): UserSettings {
     digest_include_requests: digestIncludeRequests,
     digest_radius_miles: digestRadiusMiles,
     digest_requests_include_public: digestRequestsIncludePublic,
+    push_replaces_email: pushReplacesEmail,
     vacation_mode: vacationMode,
   } = value;
 
@@ -256,7 +258,8 @@ export function parseUserSettings(value: unknown): UserSettings {
     typeof digestIncludeCircleJoins !== 'boolean' ||
     typeof digestIncludeLoans !== 'boolean' ||
     typeof digestGiveawaysIncludePublic !== 'boolean' ||
-    typeof digestRequestsIncludePublic !== 'boolean'
+    typeof digestRequestsIncludePublic !== 'boolean' ||
+    typeof pushReplacesEmail !== 'boolean'
   ) {
     throw new Error(INVALID_SETTINGS);
   }
@@ -271,6 +274,7 @@ export function parseUserSettings(value: unknown): UserSettings {
     digest_include_loans: digestIncludeLoans,
     digest_giveaways_include_public: digestGiveawaysIncludePublic,
     digest_requests_include_public: digestRequestsIncludePublic,
+    push_replaces_email: pushReplacesEmail,
   };
 }
 

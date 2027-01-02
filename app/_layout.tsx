@@ -7,6 +7,9 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ConnectionAnnouncer } from '../src/components/ConnectionBanner';
+import { PushEvents } from '../src/push/PushEvents';
+import { PushProvider } from '../src/push/PushProvider';
 import { QueryProvider } from '../src/query/QueryProvider';
 import { SessionProvider, useSession } from '../src/session/SessionProvider';
 
@@ -31,17 +34,20 @@ function RootNavigator() {
   }
 
   return (
-    <Stack>
-      <Stack.Screen name="(auth)" options={{ headerShown: false }} />
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="item" options={{ headerShown: false }} />
-      <Stack.Screen name="request" options={{ headerShown: false }} />
-      <Stack.Screen name="loan" options={{ headerShown: false }} />
-      <Stack.Screen name="message" options={{ headerShown: false }} />
-      <Stack.Screen name="circle" options={{ headerShown: false }} />
-      <Stack.Screen name="profile" options={{ headerShown: false }} />
-      <Stack.Screen name="user" options={{ headerShown: false }} />
-    </Stack>
+    <>
+      <Stack>
+        <Stack.Screen name="(auth)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="item" options={{ headerShown: false }} />
+        <Stack.Screen name="request" options={{ headerShown: false }} />
+        <Stack.Screen name="loan" options={{ headerShown: false }} />
+        <Stack.Screen name="message" options={{ headerShown: false }} />
+        <Stack.Screen name="circle" options={{ headerShown: false }} />
+        <Stack.Screen name="profile" options={{ headerShown: false }} />
+        <Stack.Screen name="user" options={{ headerShown: false }} />
+      </Stack>
+      <PushEvents />
+    </>
   );
 }
 
@@ -53,7 +59,10 @@ export default function RootLayout() {
           <SessionProvider>
             <QueryProvider>
               <StatusBar style="dark" />
-              <RootNavigator />
+              <ConnectionAnnouncer />
+              <PushProvider>
+                <RootNavigator />
+              </PushProvider>
             </QueryProvider>
           </SessionProvider>
         </KeyboardProvider>

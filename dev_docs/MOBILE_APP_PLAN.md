@@ -428,7 +428,7 @@ Verification: tapping a category or tag chip anywhere opens a paginated list of 
 ### Later
 
 - **Share links:** native share sheet for public giveaway, request, and circle URLs (no API needed). Owner-generated 30-day share links for loan items need backend work (token generation, `share_token` on item detail and loan requests) and deep-link handling.
-- **Push notifications:** replacing the emails the web sends, such as message notifications and loan due-soon and overdue reminders.
+- **Push notifications:** built, and waiting for credentials. See [PUSH_NOTIFICATIONS.md](PUSH_NOTIFICATIONS.md).
 - **Static pages and contact:** link to About, How it works, Terms, Privacy policy, and the Contact form on the web. The privacy policy link is required for store listings.
 - **Store submission** and release automation.
 

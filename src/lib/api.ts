@@ -165,12 +165,28 @@ export function withBearerToken(
   };
 }
 
+// The request timeout stops at the headers, and a connection lost partway
+// through the body leaves the native read waiting forever, so it has its own.
+function readJson(response: Response): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new RequestTimeoutError()),
+      DEFAULT_REQUEST_TIMEOUT_MS,
+    );
+
+    response
+      .json()
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer));
+  });
+}
+
 export async function readJsonOrThrow<T>(response: Response): Promise<T> {
   if (!response.ok) {
     throw await readApiError(response);
   }
 
-  return (await response.json()) as T;
+  return (await readJson(response)) as T;
 }
 
 export async function readApiError(response: Response): Promise<ApiError> {
@@ -178,7 +194,7 @@ export async function readApiError(response: Response): Promise<ApiError> {
     typeof response.clone === 'function' ? response.clone() : response;
 
   try {
-    const payload = (await clonedResponse.json()) as ApiErrorEnvelope;
+    const payload = (await readJson(clonedResponse)) as ApiErrorEnvelope;
     const code = payload.error?.code || 'API_ERROR';
     const message =
       payload.error?.message ||
@@ -221,6 +237,9 @@ const SESSION_ERROR_NAMES = new Set([
   'SessionRequiredError',
 ]);
 
+// Maintenance replies, which the backend sends before handling the request.
+const REFUSED_CODES = new Set(['API_READ_ONLY', 'API_DISABLED']);
+
 /**
  * True when a failed write may still have reached the server: a timeout, a
  * dropped connection, a 2xx body the app could not parse, or a 5xx (which a
@@ -231,7 +250,7 @@ const SESSION_ERROR_NAMES = new Set([
  */
 export function isUnconfirmedWriteError(error: unknown): boolean {
   if (isApiError(error)) {
-    return error.status >= 500;
+    return error.status >= 500 && !REFUSED_CODES.has(error.code);
   }
 
   return !(error instanceof Error && SESSION_ERROR_NAMES.has(error.name));

@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react-native';
 
+import { UNCONFIRMED_MESSAGE_COPY } from '../../lib/errorCopy';
 import MockFontAwesome6 from '../../test-utils/mockFontAwesome6';
 import {
   getRequestBody,
@@ -121,6 +122,19 @@ test('shows the server error inline', async () => {
 
   expect(await screen.findByTestId('composer-error')).toBeTruthy();
   expect(onSent).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('Message').props.value).toBe('Hello');
+});
+
+test('asks the member to check before resending an unconfirmed message', async () => {
+  renderComposer(() => {
+    throw new Error('fetch failed');
+  });
+
+  fireEvent.changeText(screen.getByLabelText('Message'), 'Hello');
+  fireEvent.press(screen.getByRole('button', { name: 'Send message' }));
+
+  expect(await screen.findByText(UNCONFIRMED_MESSAGE_COPY)).toBeTruthy();
+  expect(screen.queryByText(/try again/i)).toBeNull();
   expect(screen.getByLabelText('Message').props.value).toBe('Hello');
 });
 

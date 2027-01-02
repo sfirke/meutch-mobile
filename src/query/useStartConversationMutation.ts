@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { isUnconfirmedWriteError } from '../lib/api';
 import {
   startConversation,
   type ConversationSubject,
@@ -27,6 +28,12 @@ export function useStartConversationMutation(subject: ConversationSubject) {
         void queryClient.invalidateQueries({
           queryKey: itemKeys.detail(subject.itemId),
         });
+      }
+    },
+    onError: (error) => {
+      // It may have been sent, so let the member see whether it was.
+      if (isUnconfirmedWriteError(error)) {
+        void queryClient.invalidateQueries({ queryKey: messageKeys.all });
       }
     },
   });

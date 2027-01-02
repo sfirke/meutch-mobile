@@ -2,6 +2,7 @@ import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 
 import type { ApiFetch } from '../../lib/api';
+import { UNCONFIRMED_MESSAGE_COPY } from '../../lib/errorCopy';
 import MockFontAwesome6 from '../../test-utils/mockFontAwesome6';
 import {
   getRequestBody,
@@ -565,6 +566,33 @@ describe('<ThreadScreen />', () => {
     expect(await screen.findByText('Check your input')).toBeTruthy();
     expect(screen.getByText('Message cannot be empty.')).toBeTruthy();
     expect(screen.getByLabelText('Message').props.value).toBe('Any update?');
+  });
+
+  test('asks the member to check, and reloads, after an unconfirmed reply', async () => {
+    const authenticatedApiFetch = renderThreadScreen({
+      routes: {
+        [`POST /messages/${MESSAGE_ID}/reply`]: () => {
+          throw new Error('fetch failed');
+        },
+      },
+    });
+
+    expect(await screen.findByText('Sure, any time after noon.')).toBeTruthy();
+    const loads = callsTo(
+      authenticatedApiFetch,
+      `/messages/${MESSAGE_ID}`,
+    ).length;
+
+    fireEvent.changeText(screen.getByLabelText('Message'), 'Any update?');
+    fireEvent.press(screen.getByLabelText('Send'));
+
+    expect(await screen.findByText(UNCONFIRMED_MESSAGE_COPY)).toBeTruthy();
+    expect(screen.getByLabelText('Message').props.value).toBe('Any update?');
+    await waitFor(() =>
+      expect(
+        callsTo(authenticatedApiFetch, `/messages/${MESSAGE_ID}`).length,
+      ).toBeGreaterThan(loads),
+    );
   });
 
   test('disables Send while the draft is blank', async () => {

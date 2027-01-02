@@ -7,6 +7,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { ConnectionAnnouncer } from '../src/components/ConnectionBanner';
 import { PushEvents } from '../src/push/PushEvents';
 import { PushProvider } from '../src/push/PushProvider';
 import { QueryProvider } from '../src/query/QueryProvider';
@@ -58,6 +59,7 @@ export default function RootLayout() {
           <SessionProvider>
             <QueryProvider>
               <StatusBar style="dark" />
+              <ConnectionAnnouncer />
               <PushProvider>
                 <RootNavigator />
               </PushProvider>

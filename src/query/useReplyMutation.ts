@@ -1,5 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 
+import { isUnconfirmedWriteError } from '../lib/api';
 import {
   replyToMessage,
   type MessageSummary,
@@ -31,6 +32,12 @@ export function useReplyMutation(messageId: string) {
 
       // A reply changes the inbox preview and the conversation ordering.
       void queryClient.invalidateQueries({ queryKey: messageKeys.all });
+    },
+    onError: (error) => {
+      // It may have been sent, so let the member see whether it was.
+      if (isUnconfirmedWriteError(error)) {
+        void queryClient.invalidateQueries({ queryKey: messageKeys.all });
+      }
     },
   });
 }

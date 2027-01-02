@@ -1,5 +1,6 @@
 import { Stack } from 'expo-router';
 
+import { connectionScreenLayout } from '../../src/components/ConnectionBanner';
 import { RequireSession } from '../../src/components/RequireSession';
 
 // User profile screens live outside the tab group but still need a session,
@@ -7,7 +8,7 @@ import { RequireSession } from '../../src/components/RequireSession';
 export default function UserLayout() {
   return (
     <RequireSession>
-      <Stack />
+      <Stack screenLayout={connectionScreenLayout} />
     </RequireSession>
   );
 }

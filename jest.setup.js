@@ -26,6 +26,26 @@ jest.mock('expo-image-picker', () => ({
   })),
 }));
 
+// The native notifications module is unavailable under Jest.
+jest.mock('expo-notifications', () => {
+  const permission = async () => ({ granted: false, canAskAgain: true });
+  return {
+    AndroidImportance: { HIGH: 6 },
+    addNotificationReceivedListener: jest.fn(() => ({ remove: jest.fn() })),
+    clearLastNotificationResponse: jest.fn(),
+    dismissAllNotificationsAsync: jest.fn(async () => undefined),
+    getExpoPushTokenAsync: jest.fn(async () => ({
+      data: 'ExponentPushToken[test]',
+    })),
+    getPermissionsAsync: jest.fn(permission),
+    requestPermissionsAsync: jest.fn(permission),
+    setNotificationChannelAsync: jest.fn(async () => null),
+    setNotificationHandler: jest.fn(),
+    unregisterForNotificationsAsync: jest.fn(async () => undefined),
+    useLastNotificationResponse: jest.fn(() => null),
+  };
+});
+
 // The native location module is unavailable under Jest.
 jest.mock('expo-location', () => ({
   Accuracy: { Balanced: 3 },
@@ -75,10 +95,24 @@ jest.mock('react-native-image-crop-picker', () => ({
 
 // expo-file-system's native File is unavailable under Jest; this stand-in is
 // the Blob-like shape Expo's fetch reads an upload part from.
+const mockFileContents = new Map();
 jest.mock('expo-file-system', () => ({
+  Paths: { document: 'file:///documents' },
   File: class MockFile {
-    constructor(uri) {
-      this.uri = uri;
+    constructor(...parts) {
+      this.uri = parts.join('/');
+    }
+
+    get exists() {
+      return mockFileContents.has(this.uri);
+    }
+
+    async text() {
+      return mockFileContents.get(this.uri);
+    }
+
+    write(contents) {
+      mockFileContents.set(this.uri, contents);
     }
 
     get name() {

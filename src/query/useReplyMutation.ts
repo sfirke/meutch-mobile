@@ -7,6 +7,7 @@ import {
   type MessageThread,
 } from '../lib/messages';
 import { messageKeys } from '../lib/queryKeys';
+import { usePush } from '../push/PushProvider';
 import { useSession } from '../session/SessionProvider';
 
 /**
@@ -16,11 +17,13 @@ import { useSession } from '../session/SessionProvider';
 export function useReplyMutation(messageId: string) {
   const { authenticatedApiFetch } = useSession();
   const queryClient = useQueryClient();
+  const { suggest } = usePush();
 
   return useMutation<MessageSummary, Error, string>({
     mutationFn: (body) =>
       replyToMessage(authenticatedApiFetch, messageId, body),
     onSuccess: (message) => {
+      suggest();
       queryClient.setQueryData<MessageThread>(
         messageKeys.thread(messageId),
         (thread) =>

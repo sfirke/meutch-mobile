@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 
 import type { ApiFetch } from '../../lib/api';
@@ -439,6 +439,32 @@ describe('<ThreadScreen />', () => {
       () =>
         expect(callsTo(authenticatedApiFetch, markReadPath)).toHaveLength(1),
       { timeout: 1000 },
+    );
+  });
+
+  test('marks the thread read again when a message arrives while it is open', async () => {
+    const markReadPath = `/messages/${MESSAGE_ID}/mark-read`;
+    let isUnread = true;
+    const authenticatedApiFetch = mockApiFetch({
+      [`/messages/${MESSAGE_ID}`]: () =>
+        jsonResponse(thread({ has_unread_messages: isUnread })),
+      [`POST ${markReadPath}`]: () => {
+        isUnread = false;
+        return jsonResponse({ has_unread_messages: false });
+      },
+    });
+    mockSession({ authenticatedApiFetch });
+    jest.mocked(useLocalSearchParams).mockReturnValue({ id: MESSAGE_ID });
+    const { queryClient } = renderWithProviders(<ThreadScreen />);
+    await waitFor(() =>
+      expect(callsTo(authenticatedApiFetch, markReadPath)).toHaveLength(1),
+    );
+
+    isUnread = true;
+    await act(() => queryClient.invalidateQueries({ queryKey: ['messages'] }));
+
+    await waitFor(() =>
+      expect(callsTo(authenticatedApiFetch, markReadPath)).toHaveLength(2),
     );
   });
 

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "733511902334",
+    "project_id": "meutch-236aa",
+    "storage_bucket": "meutch-236aa.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:733511902334:android:39425554644505e551242f",
+        "android_client_info": {
+          "package_name": "com.meutch.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCYzjB2HExT_pRm_n_R0yYbjNVg8WN-5aM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

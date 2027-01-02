@@ -17,8 +17,9 @@ The backend side is in `app/services/push_service.py` in [sfirke/meutch](https:/
 - **Email:** still sent. "Skip emails about the same things" in Settings turns those emails off, except when a push can't be sent. If someone blocks notifications in the phone's settings, the app unregisters the phone the next time it's opened, and emails resume.
 - **Text:** the sender and the item, never what someone wrote. It shows on lock screens and passes through Expo and Apple or Google.
 - **Asking:** once, after the first message or loan request, with our own dialog before the phone's. iOS only shows its prompt once.
+- **Android icon:** `assets/notification_icon.png` is a bolder, all-white version of the logo's M, because Android ignores an icon's colors and draws it at 24dp. Changing it needs a new build.
 
-Not included: a count on the app icon, separate switches per kind of notification, and a custom Android status bar icon.
+Not included: a count on the app icon, and separate switches per kind of notification.
 
 ## Setup
 

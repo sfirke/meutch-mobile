@@ -13,6 +13,7 @@ export const OFFLINE_DELAY_MS = 2_000;
 
 let status: ConnectionStatus = 'online';
 let offlineTimer: ReturnType<typeof setTimeout> | undefined;
+let recheckNetwork: (() => Promise<void>) | undefined;
 const listeners = new Set<() => void>();
 
 function setStatus(nextStatus: ConnectionStatus) {
@@ -85,10 +86,12 @@ export function startConnectionMonitor(): () => void {
     }
   });
 
+  recheckNetwork = readNetworkState;
   void readNetworkState();
 
   return () => {
     latest += 1;
+    recheckNetwork = undefined;
     networkSubscription.remove();
     appStateSubscription.remove();
     stopListening();
@@ -99,6 +102,9 @@ export function startConnectionMonitor(): () => void {
 export function reportReadSuccess() {
   if (onlineManager.isOnline()) {
     setStatus('online');
+  } else {
+    // The read got through, so the last network state may be out of date.
+    void recheckNetwork?.();
   }
 }
 

@@ -178,6 +178,8 @@ export function createSessionClient(options?: {
   // response can tell whether the sign-in it belongs to is still current.
   let signInId = 0;
   let storageQueue: Promise<void> = Promise.resolve();
+  let userRequestCount = 0;
+  let appliedUserRequest = 0;
 
   function notify() {
     const currentUser = currentSession?.user ?? null;
@@ -212,8 +214,13 @@ export function createSessionClient(options?: {
   async function endSession() {
     signInId += 1;
     currentSession = null;
-    await persist(null);
-    notify();
+
+    try {
+      await persist(null);
+    } finally {
+      // The session is over even if the phone could not clear its copy.
+      notify();
+    }
   }
 
   let pendingRefresh: Promise<TokenBundle> | null = null;
@@ -294,7 +301,6 @@ export function createSessionClient(options?: {
     }
 
     const requestSignInId = signInId;
-    const sentToken = currentSession.access_token;
 
     // A rejected token ends only the sign-in it belongs to.
     const expireSession = async (): Promise<never> => {
@@ -309,46 +315,37 @@ export function createSessionClient(options?: {
     const sendAuthenticatedRequest = (accessToken: string) =>
       request(path, withBearerToken(accessToken, init));
 
-    const response = await sendAuthenticatedRequest(sentToken);
+    let token = currentSession.access_token;
+    let hasRefreshed = false;
+    let response = await sendAuthenticatedRequest(token);
 
-    if (response.status !== 401) {
-      return response;
-    }
+    while (response.status === 401) {
+      const error = await readApiError(response);
 
-    const error = await readApiError(response);
-
-    if (error.code === ACCESS_EXPIRED_CODE) {
-      if (signInId !== requestSignInId) {
-        throw new SessionRequiredError();
-      }
-
-      // Another request may have refreshed while this one was in flight.
-      const session =
-        currentSession.access_token === sentToken
-          ? await refreshCurrentSession()
-          : currentSession;
-      const retryResponse = await sendAuthenticatedRequest(
-        session.access_token,
-      );
-
-      if (retryResponse.status !== 401) {
-        return retryResponse;
-      }
-
-      const retryError = await readApiError(retryResponse);
-
-      if (
-        retryError.code === ACCESS_EXPIRED_CODE ||
-        isSessionInvalidCode(retryError.code)
-      ) {
+      if (isSessionInvalidCode(error.code)) {
         return expireSession();
       }
 
-      return retryResponse;
-    }
+      if (error.code !== ACCESS_EXPIRED_CODE) {
+        return response;
+      }
 
-    if (isSessionInvalidCode(error.code)) {
-      return expireSession();
+      if (!currentSession || signInId !== requestSignInId) {
+        throw new SessionRequiredError();
+      }
+
+      if (currentSession.access_token !== token) {
+        // Another request refreshed while this one was in flight. That token
+        // can have expired too, if the app was suspended meanwhile.
+        token = currentSession.access_token;
+      } else if (hasRefreshed) {
+        return expireSession();
+      } else {
+        hasRefreshed = true;
+        token = (await refreshCurrentSession()).access_token;
+      }
+
+      response = await sendAuthenticatedRequest(token);
     }
 
     return response;
@@ -428,6 +425,8 @@ export function createSessionClient(options?: {
       }
 
       const userSignInId = signInId;
+      userRequestCount += 1;
+      const userRequest = userRequestCount;
       const response = await authenticatedApiFetch('/auth/me');
       const payload = await readJsonOrThrow<CurrentUserResponse>(response);
       const user = parseAuthenticatedUser(payload.user);
@@ -437,6 +436,13 @@ export function createSessionClient(options?: {
         throw new SessionRequiredError();
       }
 
+      // A slow launch check must not undo a newer reply, such as the one
+      // fetched after a profile edit.
+      if (userRequest < appliedUserRequest) {
+        return currentSession.user;
+      }
+
+      appliedUserRequest = userRequest;
       await updateSession({
         ...currentSession,
         user,

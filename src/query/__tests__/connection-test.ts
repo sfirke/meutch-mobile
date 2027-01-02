@@ -125,6 +125,17 @@ test('rechecks the network when the app returns to the foreground', async () => 
   expect(status.current).toBe('offline');
 });
 
+test('a read that succeeds while offline rechecks a wrong network state', async () => {
+  mockedRead.mockResolvedValueOnce({ type: NONE });
+  const status = await start();
+  wait(OFFLINE_DELAY_MS);
+  expect(status.current).toBe('offline');
+
+  await act(async () => reportReadSuccess());
+
+  expect(status.current).toBe('online');
+});
+
 test('keeps the last state when the network cannot be read', async () => {
   mockedRead.mockRejectedValueOnce(new Error('unavailable'));
   const status = await start();

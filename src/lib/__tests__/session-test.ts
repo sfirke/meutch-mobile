@@ -537,6 +537,91 @@ describe('createSessionClient', () => {
     ).toHaveLength(1);
   });
 
+  test('refreshes when the token another request refreshed has expired too', async () => {
+    const slow = createDeferred<Response>();
+    const bundle = (n: number) =>
+      createTokenBundle({
+        access_token: `access-token-${n}`,
+        refresh_token: `refresh-token-${n}`,
+      });
+    const { storage, getValue } = createMockStorage(bundle(1));
+    let refreshes = 0;
+    const apiFetch = jest.fn(async (path: string, init?: RequestInit) => {
+      if (path === '/auth/refresh') {
+        refreshes += 1;
+        return createMockResponse(bundle(refreshes + 1));
+      }
+
+      const { Authorization } = init?.headers as Record<string, string>;
+
+      if (path === '/feed') {
+        return Authorization === 'Bearer access-token-1'
+          ? expired()
+          : createMockResponse({});
+      }
+
+      if (Authorization === 'Bearer access-token-1') {
+        return slow.promise;
+      }
+
+      return Authorization === 'Bearer access-token-2'
+        ? expired()
+        : createMockResponse({});
+    });
+    const client = createSessionClient({ apiFetchImpl: apiFetch, storage });
+
+    await client.restoreSession();
+    const items = client.authenticatedApiFetch('/items');
+    await client.authenticatedApiFetch('/feed');
+    slow.resolve(expired());
+
+    expect((await items).status).toBe(200);
+    expect(getValue()).toEqual(bundle(3));
+  });
+
+  test('a slow launch check does not undo a newer user refresh', async () => {
+    const slow = createDeferred<Response>();
+    const session = createTokenBundle();
+    const edited = { ...session.user, full_name: 'Tess Tested' };
+    const { storage, getValue } = createMockStorage(session);
+    const client = createSessionClient({
+      apiFetchImpl: jest
+        .fn()
+        .mockReturnValueOnce(slow.promise)
+        .mockResolvedValueOnce(createMockResponse({ user: edited })),
+      storage,
+    });
+
+    await client.restoreSession();
+    const check = client.refreshUser();
+    await client.refreshUser();
+    slow.resolve(createMockResponse({ user: session.user }));
+
+    await expect(check).resolves.toEqual(edited);
+    expect(getValue()?.user).toEqual(edited);
+  });
+
+  test('reports the sign-out when a rejected session cannot be cleared from storage', async () => {
+    const { storage } = createMockStorage(createTokenBundle());
+    storage.clear = jest.fn().mockRejectedValue(new Error('Storage failed.'));
+    const client = createSessionClient({
+      apiFetchImpl: jest.fn(async () =>
+        createMockResponse(
+          { error: { code: 'TOKEN_REVOKED', message: 'Revoked.' } },
+          401,
+        ),
+      ),
+      storage,
+    });
+    const listener = jest.fn();
+
+    await client.restoreSession();
+    client.subscribe(listener);
+    await expect(client.refreshUser()).rejects.toThrow();
+
+    expect(listener).toHaveBeenLastCalledWith(null);
+  });
+
   test('a slow save cannot overwrite a later sign-out', async () => {
     const slowSave = createDeferred<void>();
     const { storage, getValue } = createMockStorage();

@@ -85,6 +85,22 @@ export function QueryProvider({ children }: PropsWithChildren) {
 
   useEffect(() => startConnectionMonitor(), []);
 
+  // A read caught by a dropped connection can hang until it times out, and the
+  // refetch on reconnecting would join it. Cancel it so that refetch is new.
+  // TanStack Query refetches a few microtasks later, after this has run.
+  useEffect(
+    () =>
+      onlineManager.subscribe((isOnline) => {
+        if (isOnline) {
+          void queryClient.cancelQueries({
+            fetchStatus: 'fetching',
+            type: 'active',
+          });
+        }
+      }),
+    [queryClient],
+  );
+
   // TanStack Query only knows browser focus; on native, report the app
   // coming to the foreground instead. Web keeps its own visibility listener.
   useEffect(() => {

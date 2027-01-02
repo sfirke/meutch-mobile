@@ -233,6 +233,38 @@ describe('<QueryProvider />', () => {
     expect(remove).toHaveBeenCalledTimes(2);
   });
 
+  test('reconnecting replaces a read left hanging by the dropped connection', async () => {
+    mockedUseSession.mockReturnValue(
+      buildSession({ status: 'signed-in', user: fakeUser }),
+    );
+    const clients: QueryClient[] = [];
+    const { unmount } = render(
+      <QueryProvider>
+        <ClientProbe onClient={(next) => clients.push(next)} />
+      </QueryProvider>,
+    );
+    const queryFn = jest
+      .fn()
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValue('loaded');
+    const observer = new QueryObserver(clients[0], {
+      queryKey: ['hanging'],
+      queryFn,
+    });
+    const unsubscribe = observer.subscribe(() => {});
+
+    act(() => onlineManager.setOnline(false));
+    act(() => onlineManager.setOnline(true));
+    await waitFor(() =>
+      expect(observer.getCurrentResult().data).toBe('loaded'),
+    );
+
+    expect(queryFn).toHaveBeenCalledTimes(2);
+    unsubscribe();
+    unmount();
+    clients[0].clear();
+  });
+
   test('does not clear the cache on the first sign-in', () => {
     const clearSpy = jest.spyOn(QueryClient.prototype, 'clear');
 

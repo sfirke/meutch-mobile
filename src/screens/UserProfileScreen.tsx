@@ -16,6 +16,7 @@ import { ProfileHeader } from '../components/ProfileHeader';
 import { ProfileLinksSection } from '../components/ProfileLinksSection';
 import { QueryStateView } from '../components/QueryStateView';
 import type { ErrorCopyOverrides } from '../lib/errorCopy';
+import { useScrollBottomPadding } from '../hooks/useScrollBottomPadding';
 import { isUuid } from '../lib/parse';
 import type {
   SharedCircle,
@@ -115,11 +116,12 @@ function UserProfileBody({
   onPressCircle,
 }: UserProfileBodyProps) {
   const aboutMe = profile.about_me?.trim() || null;
+  const paddingBottom = useScrollBottomPadding();
   const accessNote = describeAccessReason(accessReason, profile.first_name);
 
   return (
     <ScrollView
-      contentContainerStyle={styles.content}
+      contentContainerStyle={{ paddingBottom }}
       refreshControl={
         <RefreshControl
           onRefresh={onRefresh}
@@ -229,9 +231,6 @@ const styles = StyleSheet.create({
     height: 44,
     overflow: 'hidden',
     width: 44,
-  },
-  content: {
-    paddingBottom: spacing[24],
   },
   note: {
     color: colors.secondary,

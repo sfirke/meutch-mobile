@@ -4,17 +4,16 @@ React Native mobile client for the Meutch sharing platform.
 
 ## Status
 
-The app is a working client for most of Meutch. A few actions still link out to meutch.com.
+The app does nearly everything a member can do on meutch.com. The exceptions are listed in the [plan](dev_docs/MOBILE_APP_PLAN.md#web-only-by-design).
 
-- Feed and Browse with search, filters, and sorting; item detail
+- Feed and Browse with search, filters, and sorting; items by category and tag; item detail
+- Sharing giveaways, requests, circles and items, and opening Meutch links in the app
 - Messaging, with inbox management (archive, read state, bulk actions)
-- Circles: browse, join, request to join, recommendations for new members, and open a circle by ID
+- Circles: browse, join, create, edit and administer, recommendations for new members, and open a circle by ID
 - Requests, loans, and "My activity" (items, loans, requests)
 - Item posting and editing, with photos
 - Profile editing (photo, name, links, location) and member profiles
 - Sign up, account recovery (forgot password, resend confirmation), and account deletion
-
-Still on meutch.com: loan actions, circle admin and leave, circle creation and invitations.
 
 The session layer uses secure JWT persistence via Expo Secure Store, login/refresh/logout/restore against `/api/v1/auth`, and a token-injecting fetch wrapper so components never read tokens directly. See [Auth Flow](#auth-flow).
 
@@ -22,6 +21,7 @@ The session layer uses secure JWT persistence via Expo Secure Store, login/refre
 
 ```text
 app/                      routes only — every file here becomes a route, so no tests or helpers
+  +native-intent.tsx      maps links from outside the app to screens
   _layout.tsx             providers + splash hold
   (auth)/sign-in.tsx      /sign-in
   (auth)/forgot-password.tsx  /forgot-password
@@ -33,6 +33,9 @@ app/                      routes only — every file here becomes a route, so no
   item/[id].tsx           /item/<uuid>
   item/[id]/edit.tsx      /item/<uuid>/edit
   item/new.tsx            /item/new
+  item/shared.tsx         /item/shared  opens a 30-day share link
+  category/[id].tsx       /category/<uuid>
+  tag/[id].tsx            /tag/<uuid>
   loan/[id].tsx           /loan/<uuid>
   message/[id].tsx        /message/<uuid>
   circle/[id].tsx         /circle/<uuid>
@@ -166,15 +169,15 @@ Refresh tokens are long-lived bearer credentials, so a few rules are enforced by
 ## Docs
 
 - [STYLE_GUIDE.md](STYLE_GUIDE.md): how the app should look, sound and work, including accessibility
-- [dev_docs/MOBILE_APP_PLAN.md](dev_docs/MOBILE_APP_PLAN.md): goals, scope, backend status, and the PR roadmap
+- [dev_docs/MOBILE_APP_PLAN.md](dev_docs/MOBILE_APP_PLAN.md): goals, scope, status, and what is left
 - [dev_docs/DEVELOPMENT.md](dev_docs/DEVELOPMENT.md): machine setup, backend targets, EAS builds, and testing rules
 
 ## Backend Relationship
 
 The mobile client stays in this separate repo.
 
-The backend, data model, and API contract stay in the sibling `meutch` repo. The app consumes its JWT-backed `/api/v1` API, which already supports nearly every web feature, writes included. The few backend additions the app still needs are listed in the plan.
+The backend, data model, and API contract stay in the sibling `meutch` repo. The app consumes its JWT-backed `/api/v1` API, which already supports nearly every web feature, writes included. Backend follow-ups are listed in the plan.
 
-## Upcoming PRs
+## What's Next
 
-An internal Android build (PR 6) and the remaining web-parity PRs come next. See the [PR sequence](dev_docs/MOBILE_APP_PLAN.md#pr-sequence).
+See the [plan](dev_docs/MOBILE_APP_PLAN.md#next).

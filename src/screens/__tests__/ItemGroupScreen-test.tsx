@@ -1,5 +1,5 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
-import { useLocalSearchParams } from 'expo-router';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 
 import MockFontAwesome6 from '../../test-utils/mockFontAwesome6';
 import {
@@ -21,6 +21,7 @@ const mockNavigate = jest.fn();
 jest.mock('expo-router', () => {
   const { Text } = jest.requireActual('react-native');
   return {
+    useFocusEffect: jest.fn(),
     useLocalSearchParams: jest.fn(),
     useRouter: () => ({ navigate: mockNavigate, push: mockPush }),
     Stack: {
@@ -184,6 +185,43 @@ describe('ItemGroupScreen', () => {
     fireEvent.press(await screen.findByText('Find circles'));
 
     expect(mockNavigate).toHaveBeenCalledWith('/circles?view=discover');
+  });
+
+  test('asks about circles again when an empty list is pulled', async () => {
+    let circleCount = 0;
+    setup({
+      [categoryPath]: buildPage([]),
+      '/circles': () => circles(circleCount),
+    });
+    renderWithProviders(<CategoryItemsScreen />);
+    await screen.findByText('Find circles');
+
+    circleCount = 1;
+    act(() => {
+      screen
+        .getByTestId('empty-state-scroll')
+        .props.refreshControl.props.onRefresh();
+    });
+
+    expect(await screen.findByText('No items in "Repair" yet.')).toBeTruthy();
+  });
+
+  test('refetches a stale list when the screen regains focus', async () => {
+    let items = [buildItem(1, 'Drill'), buildItem(2, 'Saw')];
+    setup({ [tagPath]: () => buildPage(items) });
+    const { queryClient } = renderWithProviders(<TagItemsScreen />);
+    await screen.findByText('Drill');
+
+    const onFocus = jest.mocked(useFocusEffect).mock.lastCall![0];
+    act(() => void onFocus());
+
+    // Deleting an item from its detail screen only marks lists stale.
+    items = [buildItem(2, 'Saw')];
+    await queryClient.invalidateQueries({ refetchType: 'none' });
+    act(() => void onFocus());
+
+    await waitFor(() => expect(screen.queryByText('Drill')).toBeNull());
+    expect(screen.getByText('Saw')).toBeTruthy();
   });
 
   test('explains an unknown category, and a malformed id asks for nothing', async () => {

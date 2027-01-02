@@ -82,6 +82,7 @@ function createSettingsPayload(overrides?: Record<string, unknown>) {
     digest_include_loans: true,
     digest_giveaways_include_public: false,
     digest_requests_include_public: false,
+    push_replaces_email: false,
     ...overrides,
   };
 }
@@ -272,6 +273,7 @@ describe('updateSettings', () => {
       digest_include_loans: true,
       digest_giveaways_include_public: false,
       digest_requests_include_public: false,
+      push_replaces_email: false,
     });
     expect(body.digest_radius_miles).toBe(25);
     expect(Number.isInteger(body.digest_radius_miles)).toBe(true);

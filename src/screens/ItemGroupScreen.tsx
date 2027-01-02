@@ -1,6 +1,6 @@
 import { useQueryClient, type InfiniteData } from '@tanstack/react-query';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -24,9 +24,10 @@ import type {
   ItemTypeFilter,
 } from '../lib/items';
 import { isUuid } from '../lib/parse';
-import { itemKeys } from '../lib/queryKeys';
+import { circleKeys, itemKeys } from '../lib/queryKeys';
 import { useHasCirclesQuery } from '../query/useHasCirclesQuery';
 import { useItemGroupQuery } from '../query/useItemGroupQuery';
+import { useRefreshOnFocus } from '../query/useRefreshOnFocus';
 import { colors, spacing, typography } from '../theme';
 
 const TYPE_OPTIONS: { value: ItemTypeFilter; label: string }[] = [
@@ -91,6 +92,13 @@ function ItemGroupScreen({ kind }: ItemGroupScreenProps) {
     refetch,
   } = useItemGroupQuery({ kind, id, itemType });
 
+  const groupKey = useMemo(
+    () => itemKeys.group({ kind, id, itemType }),
+    [id, itemType, kind],
+  );
+
+  useRefreshOnFocus(groupKey);
+
   // An empty page can also mean "you are in no circles"; ask only then.
   const needsCirclesCheck =
     isSuccess && !isPlaceholderData && items.length === 0;
@@ -117,13 +125,17 @@ function ItemGroupScreen({ kind }: ItemGroupScreenProps) {
     setIsRefreshing(true);
     // `refetch()` re-requests every loaded page, so drop the tail first.
     queryClient.setQueryData<InfiniteData<ItemGroupPage>>(
-      itemKeys.group({ kind, id, itemType }),
+      groupKey,
       (current) =>
         current && {
           pages: current.pages.slice(0, 1),
           pageParams: current.pageParams.slice(0, 1),
         },
     );
+    // The circle probe stays fresh for minutes; a pull should re-ask it too,
+    // in case the member joined a circle elsewhere.
+    void queryClient.invalidateQueries({ queryKey: circleKeys.hasAny() });
+
     void refetch().finally(() => {
       setIsRefreshing(false);
     });

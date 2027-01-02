@@ -1,10 +1,16 @@
 import type { PropsWithChildren } from 'react';
-import { screen } from '@testing-library/react-native';
+import { act, screen, waitFor } from '@testing-library/react-native';
+import * as Notifications from 'expo-notifications';
+import { router } from 'expo-router';
 import { renderRouter } from 'expo-router/testing-library';
 
 import { useSession } from '../session/SessionProvider';
 import MockFontAwesome6 from '../test-utils/mockFontAwesome6';
-import { emptyApiFetch } from '../test-utils/renderWithProviders';
+import {
+  emptyApiFetch,
+  jsonResponse,
+  mockApiFetch,
+} from '../test-utils/renderWithProviders';
 
 jest.mock('expo-splash-screen', () => ({
   hideAsync: jest.fn(() => Promise.resolve()),
@@ -71,6 +77,83 @@ describe('detail stacks', () => {
     // is not a thread payload, so the screen never leaves its loading state.
     expect(await screen.findByLabelText('Loading conversation')).toBeTruthy();
     expect(getPathname()).toBe(`/message/${THREAD_ID}`);
+  });
+
+  test('marks a thread read only once it is back on screen', async () => {
+    const threadPath = `/messages/${THREAD_ID}`;
+    const sender = {
+      ...member,
+      id: USER_ID,
+      full_name: 'Ada Example',
+      profile_viewable: false,
+    };
+    const first = {
+      id: THREAD_ID,
+      body: 'Is the drill free?',
+      timestamp: '2026-05-01T12:00:00+00:00',
+      is_read: true,
+      sender,
+      recipient: member,
+    };
+    const second = { ...first, id: LOAN_ID, body: 'Or next weekend?' };
+    let messages = [first];
+    let isUnread = false;
+    const markRead = jest.fn(() => {
+      isUnread = false;
+      return { has_unread_messages: false };
+    });
+    const threadRoute = jest.fn(() =>
+      jsonResponse({
+        conversation_id: 'conversation-1',
+        other_user: sender,
+        shared_circles: [],
+        item: null,
+        item_request: null,
+        circle: null,
+        active_loan: null,
+        has_unread_messages: isUnread,
+        messages,
+      }),
+    );
+    mockSession({
+      status: 'signed-in',
+      user: member,
+      authenticatedApiFetch: mockApiFetch({
+        [threadPath]: threadRoute,
+        [`POST ${threadPath}/mark-read`]: markRead,
+      }),
+    });
+
+    const { getPathname } = renderRouter('app', {
+      initialUrl: `/message/${THREAD_ID}`,
+    });
+    expect(await screen.findByText(first.body)).toBeTruthy();
+
+    act(() => router.push(`/item/${ITEM_ID}`));
+    expect(getPathname()).toBe(`/item/${ITEM_ID}`);
+
+    isUnread = true;
+    messages = [first, second];
+    const [onReceived] = jest.mocked(
+      Notifications.addNotificationReceivedListener,
+    ).mock.calls[0];
+    act(() =>
+      onReceived({
+        request: {
+          content: { data: { type: 'message', message_id: LOAN_ID } },
+        },
+      } as unknown as Notifications.Notification),
+    );
+
+    // The thread underneath has loaded the new message, but nobody has seen it.
+    expect(
+      await screen.findByText(second.body, { includeHiddenElements: true }),
+    ).toBeTruthy();
+    expect(markRead).not.toHaveBeenCalled();
+
+    act(() => router.back());
+
+    await waitFor(() => expect(markRead).toHaveBeenCalledTimes(1));
   });
 
   test('mounts the circle detail screen for a circle deep link', async () => {

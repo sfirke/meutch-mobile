@@ -1,4 +1,9 @@
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  Stack,
+  useIsFocused,
+  useLocalSearchParams,
+  useRouter,
+} from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   FlatList,
@@ -258,15 +263,17 @@ export function ThreadScreen() {
 
   const markThreadRead = markRead.mutate;
   const isUnread = data?.has_unread_messages ?? false;
+  const isFocused = useIsFocused();
 
-  // Also runs when a new message arrives while the thread is open.
+  // Also runs when a new message arrives while the thread is open, but not while
+  // another screen covers it.
   // `has_unread_messages` excludes messages tied to a pending loan request, so the inbox row can
   // stay unread after this fires; that matches the web app.
   useEffect(() => {
-    if (isUnread) {
+    if (isFocused && isUnread) {
       markThreadRead();
     }
-  }, [isUnread, markThreadRead]);
+  }, [isFocused, isUnread, markThreadRead]);
 
   const handlePressItem = useCallback(
     (itemId: string) => {
